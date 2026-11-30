@@ -82,9 +82,11 @@ test('generate jadwal libur eksplisit untuk hari yang bukan hari kerja (libur mi
     expect($sabtu)->not->toBeNull()
         ->and($sabtu->jenis)->toBe('libur')
         ->and($sabtu->shift_id)->toBeNull()
+        ->and($sabtu->libur_nasional)->toBeFalse()
         ->and($minggu)->not->toBeNull()
         ->and($minggu->jenis)->toBe('libur')
-        ->and($minggu->shift_id)->toBeNull();
+        ->and($minggu->shift_id)->toBeNull()
+        ->and($minggu->libur_nasional)->toBeFalse();
 });
 
 test('skip tanggal yang bentrok dengan Cuti approved', function () {
@@ -126,7 +128,9 @@ test('hari libur nasional tetap digenerate eksplisit sebagai jenis libur', funct
     jalankanGeneratorBulanan(8, 2026);
 
     $jadwal = Jadwal::where('karyawan_id', $karyawan->id)->whereDate('tanggal', '2026-08-17')->first();
-    expect($jadwal->jenis)->toBe('libur')->and($jadwal->shift_id)->toBeNull();
+        expect($jadwal->jenis)->toBe('libur')
+        ->and($jadwal->shift_id)->toBeNull()
+        ->and($jadwal->libur_nasional)->toBeTrue();
 });
 
 test('--dry-run tidak menyimpan apapun ke database', function () {

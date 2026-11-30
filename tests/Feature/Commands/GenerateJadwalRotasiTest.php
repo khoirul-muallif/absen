@@ -41,10 +41,11 @@ test('generate jadwal rotasi sesuai pola untuk sebulan penuh', function () {
 
     expect($ambil('2026-08-01')->shift_id)->toBe($shiftPagi->id)
         ->and($ambil('2026-08-02')->shift_id)->toBe($shiftMalam->id)
-        ->and($ambil('2026-08-03')->jenis)->toBe('libur')
         ->and($ambil('2026-08-03')->shift_id)->toBeNull()
+        // Libur dari langkah pola, bukan libur nasional (tidak ada HariLibur
+        // di bulan ini sama sekali).
+        ->and($ambil('2026-08-03')->libur_nasional)->toBeFalse()
         ->and($ambil('2026-08-04')->shift_id)->toBe($shiftPagi->id); // wrap siklus
-
     expect(Jadwal::where('karyawan_id', $karyawan->id)->count())->toBe(31);
 });
 
@@ -92,7 +93,9 @@ test('hari libur nasional override jadi libur kalau pola tidak berlaku saat libu
     jalankanGenerator(8, 2026);
 
     $jadwal = Jadwal::where('karyawan_id', $karyawan->id)->whereDate('tanggal', '2026-08-17')->first();
-    expect($jadwal->jenis)->toBe('libur')->and($jadwal->shift_id)->toBeNull();
+    expect($jadwal->jenis)->toBe('libur')
+        ->and($jadwal->shift_id)->toBeNull()
+        ->and($jadwal->libur_nasional)->toBeTrue();
 });
 
 test('unit 24 jam tetap masuk pas libur nasional kalau berlaku_saat_libur_nasional true', function () {
@@ -107,7 +110,11 @@ test('unit 24 jam tetap masuk pas libur nasional kalau berlaku_saat_libur_nasion
     jalankanGenerator(8, 2026);
 
     $jadwal = Jadwal::where('karyawan_id', $karyawan->id)->whereDate('tanggal', '2026-08-17')->first();
-    expect($jadwal->jenis)->toBe('piket')->and($jadwal->shift_id)->toBe($shift->id);
+     // Perbedaan halus fase 95: kolomnya menandai BARIS libur, bukan tanggal.
+    // Baris ini piket di tanggal libur nasional, jadi false — bukan true.
+    expect($jadwal->jenis)->toBe('piket')
+        ->and($jadwal->shift_id)->toBe($shift->id)
+        ->and($jadwal->libur_nasional)->toBeFalse();
 });
 
 test('dua karyawan staggered di pola sama dapat shift berbeda di tanggal sama', function () {
