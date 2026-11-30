@@ -24,10 +24,10 @@ Karyawan yang tertinggal di langkah 2 atau 3 bisa dilihat lewat filter
 "Belum bisa absen hari ini" di tabel karyawan (fase 91), dan jumlahnya
 ikut muncul di notifikasi setelah import.
 
-Sisa pekerjaan: satu menunggu masukan pihak RS, tiga berukuran satu sesi
-sendiri (cuti tahunan, ekstrak generator, test modal Filament), dua
-catatan saat deploy, dan tiga catatan kecil di Lain-lain. Tidak ada lagi
-yang bisa digarap sambil lalu.
+Sisa pekerjaan: satu menunggu masukan pihak RS, dua berukuran satu sesi
+sendiri (cuti tahunan, test modal Filament), dua catatan saat deploy, dan
+empat catatan kecil di Lain-lain. Tidak ada lagi yang bisa digarap sambil
+lalu.
 
 ## Kebutuhan masukan dari pihak RS
 
@@ -97,26 +97,6 @@ yang bisa digarap sambil lalu.
       Dicatat 10 Nov 2026, ditulis ulang 27 Nov 2026 setelah memeriksa
       source.
 
-
-- [ ] **Ekstrak generator jadwal dari command ke kelas biasa** —
-      GenerateJadwal memanggil `Artisan::call()` lalu menampilkan
-      `Artisan::output()` ke admin, jadi output CLI dan teks admin
-      terpaksa jadi satu benda. Akibatnya sudah dua kali terlihat:
-      nama command bocor ke admin (ditutup 27 Nov) dan tabel ASCII
-      hancur di notifikasi (ditutup 27 Nov). Yang tersisa: baris baru
-      hilang, jadi semua kalimat menyambung jadi satu paragraf, dan
-      prefix [DRY-RUN] ikut terbawa walau panel tidak pernah
-      mengirimnya.
-
-      Pola yang sudah terbukti di proyek ini: `PerencanaAssignment`
-      (fase 83) — satu kelas dipakai dua pemanggil supaya keduanya
-      tidak bisa berbeda pendapat. Command menulis table() untuk
-      terminal, panel menyusun kalimatnya sendiri dari angka.
-
-      Bonus: anomali "tipe ROTASI tapi punya KaryawanShift" bisa
-      ditampilkan sebagai daftar nama yang bisa ditindaklanjuti.
-      Dicatat 27 Nov 2026.
-
 - [ ] **Dua modal Filament yang belum pernah diuji** — digabung karena
       setup-nya sejenis (`livewire()`), jadi lebih murah sekali garap.
 
@@ -166,3 +146,32 @@ yang bisa digarap sambil lalu.
       Belum merugikan: belum ada laporan yang membaca kolom ini, dan
       jejak fase 96 benar di kedua tafsir. Taruhannya naik begitu ada
       yang membacanya. Dicatat 30 Nov 2026.
+      
+- [ ] **Verifikasi panel Generate Jadwal + dua test yang belum ada** —
+      ekstraksi generatornya SELESAI (fase 97): logika pindah ke
+      `PembuatJadwalBulanan`/`PembuatJadwalRotasi`, panel berhenti
+      memakai `Artisan::call()`. Yang belum cuma dua hal kecil.
+
+      **Belum dilihat di panel.** 783 test tidak membuktikan apa pun
+      tentang halaman ini — semua test generator lewat `Artisan::call()`,
+      tidak satu pun menyentuh kelas `GenerateJadwal`. Yang perlu dicek
+      mata, sesuai aturan praktis 27 Nov:
+      - baris baru di body notifikasi benar-benar terpisah (itu inti
+        masalah yang diperbaiki), dan `HtmlString` memang dirender
+        Filament sebagai HTML, bukan tampil mentah sebagai `<br>`
+      - cabang rotasi tanpa assignment aktif memunculkan notifikasi
+        KUNING "Tidak ada jadwal yang bisa dibuat", bukan judul hijau
+        "selesai diproses" seperti sebelumnya
+      - daftar nama anomali (butuh satu karyawan rotasi yang punya
+        `KaryawanShift`, lewat tinker)
+
+      **Dua test yang sekarang jadi murah**, karena logikanya bisa
+      dipanggil tanpa `Artisan::call()`:
+      - `PembuatJadwalRotasi` memisahkan `dibuat` dari `diperbarui`
+        dengan benar saat `--overwrite-generate` — perilaku baru fase
+        97, belum dikunci apa pun
+      - `karyawanRotasiSalahAssign` berisi model karyawannya, bukan
+        sekadar terlewat diam-diam — itu yang bikin daftar nama di
+        panel mungkin
+
+      Dicatat 30 Nov 2026.

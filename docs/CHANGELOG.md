@@ -5,6 +5,65 @@
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
 
 ---
+## fase 97: ekstrak generator jadwal dari command
+
+Commit `2eb1f8b` (ekstraksi), `3a5d858` (panel).
+
+### Tiga masalah yang dicatat, satu yang nyata
+
+Todo menyebut tiga sisa kebocoran. Dibuka sumbernya 30 Nov: prefix
+`[DRY-RUN]` tidak mungkin bocor ke panel. Prefix itu lahir dari
+`($dryRun ? '[DRY-RUN] ' : '')`, dan kedua action di `GenerateJadwal`
+memanggil `Artisan::call()` tanpa `--dry-run`. `GenerateJadwalRotasi`
+bahkan tidak punya opsi itu sama sekali.
+
+Yang nyata tinggal satu: baris baru hilang di `Notification::body()`,
+sehingga lima kalimat statistik menyambung jadi satu paragraf. Klaim
+ketiga dalam dua sesi yang terbantah saat sumbernya dibuka.
+
+Itu mengubah alasan mengerjakannya. Bukan "memperbaiki tiga kebocoran",
+melainkan satu masalah tampilan kecil plus perbaikan struktural yang
+nilainya ada di tempat lain: anomali yang bisa ditindaklanjuti, dan
+generator yang bisa dites tanpa `Artisan::call()`.
+
+### Angka sebagai data, bukan kalimat
+
+`HasilGenerateJadwal` membawa stat, daftar karyawan anomali (sebagai
+MODEL, bukan string peringatan), dan flag `tidakAdaAssignment`. Command
+merakit teks terminal darinya; panel merakit kalimatnya sendiri. Pola
+`PerencanaAssignment` (fase 83): satu kelas dipakai dua pemanggil supaya
+keduanya tidak bisa berbeda pendapat.
+
+Dikerjakan dua commit: ekstraksi murni dulu, panel menyusul. Enam belas
+test generator yang ada semuanya lewat `Artisan::call()`, jadi mereka
+menguji seluruh rantai — jaring yang tepat untuk membuktikan ekstraksi
+tidak mengubah apa pun. Hijau tanpa satu test pun disentuh.
+
+### Dua perubahan perilaku
+
+**Angka rotasi dipisah.** `updateOrCreate()` dipakai, tapi `$dibuat++`
+tidak membedakan baris baru dari baris yang ditimpa. Tanpa
+`--overwrite-generate` keduanya identik, jadi tidak pernah salah dari
+panel. Dengan flag itu, "Jadwal dibuat/diupdate: 310" bisa berarti 310
+baris ditimpa — arti yang jauh berbeda bagi yang membacanya.
+
+**Rotasi tanpa assignment naik jadi warning.** Sebelumnya `warn()` itu
+masuk ke body notifikasi SUKSES, jadi admin melihat judul hijau "selesai
+diproses" padahal tidak ada satu baris pun dibuat. Ini kegagalan yang
+tidak kelihatan dari panel — kelas yang sama dengan fase 91.
+
+Stat `skip_libur_mingguan` dihapus: tidak pernah dinaikkan dan tidak
+pernah dicetak sejak ditulis.
+
+### Terbuka
+
+Panel belum dilihat langsung, dan test yang ada tidak menyentuhnya sama
+sekali. Plus dua test untuk perilaku baru. Dicatat di `todo.md`.
+
+783 test, 2224 assertions — tidak bertambah, karena fase ini belum
+menambah test sendiri.
+
+---
 ## fase 96 lanjutan: visibilitas, kontrak API, dan dua klaim yang keliru
 
 Commit `6f1c527`, `8af195a`, `2f17161`, `0c77f69`.
