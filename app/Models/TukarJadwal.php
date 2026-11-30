@@ -196,8 +196,31 @@ class TukarJadwal extends Model
                     $jenisAsal = $jadwalA->jenis;
                     $shiftIdAsal = $jadwalA->shift_id;
 
-                    $jadwalA->update(['jenis' => Jadwal::JENIS_LIBUR, 'shift_id' => null, 'sumber' => 'manual']);
-                    $existing->update(['jenis' => $jenisAsal, 'shift_id' => $shiftIdAsal, 'sumber' => 'manual']);
+                    // Dibaca SEBELUM $existing diubah: sesudahnya
+                    // libur_nasional-nya sudah false.
+                    $jejak = $existing->jejakLiburNasional($this->id);
+
+                    // libur_nasional => false di KEDUA baris, eksplisit.
+                    // Baris libur yang lahir di sini ada KARENA tukar, bukan
+                    // karena hari liburnya — sesuai arti kolom fase 95
+                    // (menandai baris libur, bukan menandai tanggalnya).
+                    // Sebelum ini kolomnya tidak disentuh sama sekali, jadi
+                    // $existing bisa jadi reguler/piket tapi flag-nya tetap
+                    // true — kontradiksi yang baru ditutup di sini.
+                    $jadwalA->update([
+                        'jenis' => Jadwal::JENIS_LIBUR,
+                        'shift_id' => null,
+                        'libur_nasional' => false,
+                        'sumber' => 'manual',
+                    ]);
+
+                    $existing->update([
+                        'jenis' => $jenisAsal,
+                        'shift_id' => $shiftIdAsal,
+                        'libur_nasional' => false,
+                        'sumber' => 'manual',
+                        'keterangan' => Jadwal::gabungKeterangan($existing->keterangan, $jejak),
+                    ]);
                 } else {
                     throw new TukarJadwalKonflikException(
                         'Gagal: tanggal tujuan sudah terisi Jadwal lain (bukan libur) sejak pengajuan '
@@ -205,6 +228,17 @@ class TukarJadwal extends Model
                     );
                 }
             } else {
+                // KENAPA CABANG INI MENGHAPUS, SEDANG PINDAH-SENDIRI MENUKAR
+                // (diputuskan 30 Nov 2026, sebelumnya tidak pernah eksplisit):
+                // bentuk masalahnya memang beda. Pindah-sendiri = satu karyawan,
+                // dua tanggal → ISI kedua baris yang bertukar, tidak ada baris
+                // berlebih. Tukar = dua karyawan, tanggal terpaku → yang bertukar
+                // KEPEMILIKAN, sehingga baris libur existing dan jadwal pasangannya
+                // sama-sama menuju slot (karyawan, tanggal) yang sama, dan
+                // Unique(karyawan_id, tanggal) cuma mengizinkan satu. Menyalin isi
+                // ke baris libur lalu menghapus $jadwalB akan memutus
+                // tukar_jadwals.jadwal_tujuan_id — lebih merugikan. Jadi serap,
+                // dengan jejaknya dititipkan ke baris yang bertahan.
                 $jadwalB = Jadwal::lockForUpdate()->findOrFail($this->jadwal_tujuan_id);
 
                 if ($jadwalB->karyawan_id !== $this->karyawan_tujuan_id) {
@@ -262,12 +296,31 @@ class TukarJadwal extends Model
                     }
                 }
 
+                // Dibaca SEBELUM delete(): sesudah barisnya hilang,
+                // libur_nasional dan tanggalnya tidak bisa dibaca lagi.
+                // $existingDiTujuan ada di (karyawanA, tanggalB) → slot itu
+                // ditempati $jadwalB sesudah swap. $existingDiAsal ada di
+                // (karyawanB, tanggalA) → ditempati $jadwalA.
+                $jejakDiTujuan = $existingDiTujuan?->jejakLiburNasional($this->id);
+                $jejakDiAsal   = $existingDiAsal?->jejakLiburNasional($this->id);
+
                 try {
                     $jadwalA->update(['tanggal' => now()->addYears(100)]);
                     $existingDiTujuan?->delete();
                     $existingDiAsal?->delete();
-                    $jadwalB->update(['karyawan_id' => $karyawanA, 'sumber' => 'manual']);
-                    $jadwalA->update(['karyawan_id' => $karyawanB, 'tanggal' => $tanggalA, 'sumber' => 'manual']);
+
+                    $jadwalB->update([
+                        'karyawan_id' => $karyawanA,
+                        'sumber' => 'manual',
+                        'keterangan' => Jadwal::gabungKeterangan($jadwalB->keterangan, $jejakDiTujuan),
+                    ]);
+
+                    $jadwalA->update([
+                        'karyawan_id' => $karyawanB,
+                        'tanggal' => $tanggalA,
+                        'sumber' => 'manual',
+                        'keterangan' => Jadwal::gabungKeterangan($jadwalA->keterangan, $jejakDiAsal),
+                    ]);
                 } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
                     throw new TukarJadwalKonflikException(
                         'Gagal: salah satu karyawan sudah punya jadwal sendiri di tanggal pasangannya. '
