@@ -4,7 +4,7 @@
 > file ini tetep pendek dan gampang di-scan. Detail alasan/histori tetap di
 > CHANGELOG.md, bukan di sini.
 
-**Terakhir dibersihkan:** 27 November 2026 (setelah fase 95)
+**Terakhir dibersihkan:** 30 November 2026 (setelah fase 96)
 
 ## Posisi sekarang
 
@@ -24,11 +24,10 @@ Karyawan yang tertinggal di langkah 2 atau 3 bisa dilihat lewat filter
 "Belum bisa absen hari ini" di tabel karyawan (fase 91), dan jumlahnya
 ikut muncul di notifikasi setelah import.
 
-Sisa pekerjaan: satu menunggu masukan pihak RS, empat berukuran satu
-sesi sendiri (cuti tahunan, TukarJadwal × libur nasional, ekstrak
-generator, test modal Filament), dua catatan saat deploy, dan dua
-catatan kecil di Lain-lain. Tidak ada lagi yang bisa digarap sambil
-lalu.
+Sisa pekerjaan: satu menunggu masukan pihak RS, tiga berukuran satu sesi
+sendiri (cuti tahunan, ekstrak generator, test modal Filament), dua
+catatan saat deploy, dan tiga catatan kecil di Lain-lain. Tidak ada lagi
+yang bisa digarap sambil lalu.
 
 ## Kebutuhan masukan dari pihak RS
 
@@ -98,36 +97,6 @@ lalu.
       Dicatat 10 Nov 2026, ditulis ulang 27 Nov 2026 setelah memeriksa
       source.
 
-- [ ] **TukarJadwal × libur nasional — langkah 2-4** — langkah 1 selesai
-      (fase 96, commit `41ff505`): jejak libur nasional tidak lagi hilang
-      saat approve.
-
-      Dua pertanyaan lama sudah terjawab dan tidak perlu dibuka lagi:
-      serap-vs-timpa → timpa di cabang pindah-sendiri, serap + jejak di
-      cabang tukar; haruskah kedua cabang disamakan → tidak, karena
-      `Unique(karyawan_id, tanggal)` membuat timpa mustahil di cabang
-      tukar tanpa memutus `tukar_jadwals.jadwal_tujuan_id`. Alasannya
-      sudah jadi komentar di `approveAndSwap()`.
-
-      **Langkah 2 — visibilitas** (keputusan RS 27 Nov: boleh ke libur
-      nasional, tapi harus TERLIHAT). Helper daftar libur nasional yang
-      terdampak; `modalDescription()` tombol Setujui menyebut tanggal &
-      nama liburnya; label `'Libur'` → `'Libur Nasional'` di
-      `TukarJadwalForm::tanggalJadwalMap()` (satu sumber kebenaran, ikut
-      terlihat di DatePicker, Placeholder shift info, dan preview
-      konflik sekaligus); badge di tabel approval.
-
-      **Langkah 3 — kontrak API.** Expose `libur_nasional` di response
-      jadwal supaya FE bisa memperingatkan pengaju saat memilih tanggal.
-      Sisi FE-nya tetap dipisah, tapi kontraknya jelas duluan.
-
-      **Langkah 4 — test.** Belum ada satu pun yang mengunci langkah 1.
-      Minimal: jejak tersimpan di baris yang bertahan (cabang tukar),
-      flag jadi `false` dan tidak ikut terbawa (cabang pindah), libur
-      mingguan tidak menghasilkan jejak apa pun, dan regression fase 95
-      (rotasi `berlaku_saat_libur_nasional` tetap `piket`/`false`).
-
-      Dicatat 9 Nov 2026, ditulis ulang 30 Nov 2026 setelah fase 96.
 
 - [ ] **Ekstrak generator jadwal dari command ke kelas biasa** —
       GenerateJadwal memanggil `Artisan::call()` lalu menampilkan

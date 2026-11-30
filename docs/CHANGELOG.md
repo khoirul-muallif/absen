@@ -5,7 +5,81 @@
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
 
 ---
----
+## fase 96 lanjutan: visibilitas, kontrak API, dan dua klaim yang keliru
+
+Commit `6f1c527`, `8af195a`, `2f17161`, `0c77f69`.
+
+### Label kalender yang hampir mematikan fiturnya sendiri
+
+Rencana langkah 2 sederhana: ganti label `'Libur'` jadi `'Libur Nasional'`
+di `TukarJadwalForm::tanggalJadwalMap()`, satu sumber kebenaran, selesai.
+
+Memeriksa pemakaiannya membalik itu. `label` bukan cuma ditampilkan — tiga
+tempat memakainya sebagai LOGIKA (`$info['label'] === 'Libur'`), termasuk
+`disabledDates` kalender mode Pindah. Mengganti string-nya membuat ketiganya
+diam-diam `false` untuk baris libur nasional, dan akibatnya tepat kebalikan
+dari keputusan RS: tanggal libur nasional berhenti bisa dipilih sebagai
+tujuan, tanpa error apa pun.
+
+Kelas kegagalan yang sama dengan yang dihindari fase 95 saat menolak memecah
+`jenis`. Logikanya dipindah ke flag `'libur'` eksplisit, `label` dikembalikan
+ke urusan tampilan, dan satu test mengunci supaya orang berikutnya yang
+merapikan string itu tidak mematikannya lagi.
+
+### Peringatan di modal, bukan badge di tabel
+
+Rencana awal menaruh badge di kolom tabel. Dibatalkan: dua query per baris
+× 25 baris, untuk informasi yang tetap muncul di modal konfirmasi tepat
+sebelum tombol Setujui ditekan. Dipindah ke halaman View — satu record, tanpa
+N+1, sekalian menutup celah "test tabel tidak meng-cover halaman View".
+
+`ViewTukarJadwal` diperiksa karena diduga punya tombol approve sendiri yang
+deskripsinya akan tertinggal. Ternyata tidak ada — cuma Kembali dan Edit.
+Dugaan meleset, tapi memeriksanya tetap benar: kalau ada, bug itu tidak akan
+terlihat dari test mana pun.
+
+`liburNasionalYangTerdampak()` sengaja alat bantu lihat, BUKAN validasi.
+Dihitung dari keadaan DB saat halaman dimuat, jadi bisa basi saat tombol
+ditekan; yang menjaga kebenaran tetap `approveAndSwap()` di dalam transaksi.
+
+### Kontrak API: nama libur ikut dikirim
+
+Kekhawatiran N+1 ditarik setelah membaca kedua endpoint. `/api/jadwal/saya`
+dan `/api/jadwal/rekan` sudah tersekat ke satu instansi, jadi nama libur bisa
+diambil satu query per request — pola `$hariLiburPerInstansi` yang sudah
+dipakai `GenerateJadwalRotasi`.
+
+Status `libur_nasional` tetap dibaca dari kolomnya, BUKAN dari peta tanggal.
+Membacanya dari peta berarti menjawab "tanggal ini libur nasional?", yang akan
+menandai rotasi `berlaku_saat_libur_nasional` juga — justru perbedaan yang
+seharusnya dijaga fase 95.
+
+`formatTukarJadwal()` sengaja tidak disentuh: pengaju di layar riwayat sudah
+tidak sedang memilih tanggal, jadi field itu tidak akan ada pembacanya.
+
+### Dua klaim catatan sendiri yang keliru
+
+**"Dikunci test tersendiri" (fase 95) tidak benar.** Perbedaan baris `piket`
+di tanggal libur nasional tetap `false` tidak dijaga apa pun. Sembilan test
+generator rotasi dan tujuh test generator bulanan hanya meng-assert `jenis`
+dan `shift_id`; kolomnya tidak pernah disentuh satu pun. Ditutup dengan lima
+assertion yang menempel ke test yang sudah ada.
+
+Bedanya dari pola 27 Nov: ini bukan catatan lama yang basi, melainkan klaim
+yang ditulis di hari yang sama dengan kodenya, sambil mengira sudah
+dikerjakan.
+
+**Aturan praktis ketiga:** klaim "sudah dikunci test" di CHANGELOG dicocokkan
+ke file test-nya sebelum ditulis, bukan diingat dari niat.
+
+### Terbuka
+
+Generator bulanan dan command backfill memberi nilai berbeda untuk baris
+libur mingguan yang jatuh di tanggal libur nasional. Dicatat di `todo.md`,
+belum merugikan karena belum ada pembaca kolomnya.
+
+783 test, 2224 assertions.
+
 ## fase 96: jejak libur nasional di TukarJadwal
 
 Commit `41ff505`. Langkah 1 dari 4 (visibilitas, kontrak API, dan test
