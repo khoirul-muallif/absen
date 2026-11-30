@@ -16,7 +16,10 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Facades\Artisan;
+use App\Support\HasilGenerateJadwal;
+use App\Support\PembuatJadwalBulanan;
+use App\Support\PembuatJadwalRotasi;
+use Illuminate\Support\HtmlString;
 use UnitEnum;
 
 class GenerateJadwal extends Page implements HasForms, HasActions
@@ -105,17 +108,17 @@ class GenerateJadwal extends Page implements HasForms, HasActions
             ->modalDescription('Jadwal yang sudah ada (manual maupun hasil pembuatan sebelumnya) di bulan ini tidak akan diubah — hanya tanggal yang belum punya jadwal yang akan diisi.')
             ->action(function () {
                 $state = $this->formBulanan->getState();
+                $bulan = Carbon::create($state['tahun'], $state['bulan'], 1);
 
-                Artisan::call('jadwal:generate-bulanan', [
-                    '--bulan' => $state['bulan'],
-                    '--tahun' => $state['tahun'],
+                $hasil = PembuatJadwalBulanan::untuk($bulan);
+
+                $this->notifikasiHasil($bulan, 'karyawan umum', $hasil, [
+                    'Jadwal reguler dibuat' => $hasil->get('dibuat_reguler'),
+                    'Libur mingguan dibuat' => $hasil->get('dibuat_libur_mingguan'),
+                    'Libur nasional dibuat' => $hasil->get('dibuat_libur_nasional'),
+                    'Dilewati (sudah ada jadwal)' => $hasil->get('skip_sudah_ada'),
+                    'Dilewati (cuti/dinas disetujui)' => $hasil->get('skip_cuti_dinas'),
                 ]);
-
-                $this->notifikasiHasil(
-                    Carbon::create($state['tahun'], $state['bulan'], 1),
-                    'karyawan umum',
-                    Artisan::output()
-                );
             });
     }
 
@@ -130,38 +133,86 @@ class GenerateJadwal extends Page implements HasForms, HasActions
             ->modalDescription('Jadwal yang sudah ada (manual maupun hasil pembuatan sebelumnya) di bulan ini tidak akan diubah — hanya tanggal yang belum punya jadwal yang akan diisi.')
             ->action(function () {
                 $state = $this->formRotasi->getState();
+                $bulan = Carbon::create($state['tahun'], $state['bulan'], 1);
 
-                $params = [
-                    'bulan' => $state['bulan'],
-                    'tahun' => $state['tahun'],
-                ];
-                if (! empty($state['unit'])) {
-                    $params['--unit'] = $state['unit'];
-                }
-
-                Artisan::call('jadwal:generate-rotasi', $params);
+                $hasil = PembuatJadwalRotasi::untuk($bulan, $state['unit'] ?: null);
 
                 $unitLabel = $state['unit'] ? " untuk unit {$state['unit']}" : '';
-                $this->notifikasiHasil(
-                    Carbon::create($state['tahun'], $state['bulan'], 1),
-                    "rotasi{$unitLabel}",
-                    Artisan::output()
-                );
+
+                if ($hasil->tidakAdaAssignment) {
+                    Notification::make()
+                        ->title('Tidak ada jadwal yang bisa dibuat')
+                        ->body('Belum ada karyawan rotasi yang punya pola rotasi aktif di bulan itu'
+                            . ($state['unit'] ? " untuk unit {$state['unit']}" : '')
+                            . '. Pasang polanya dulu lewat menu Pola Rotasi Karyawan.')
+                        ->warning()
+                        ->send();
+
+                    return;
+                }
+
+                $this->notifikasiHasil($bulan, "rotasi{$unitLabel}", $hasil, [
+                    'Jadwal dibuat' => $hasil->get('dibuat'),
+                    'Jadwal diperbarui' => $hasil->get('diperbarui'),
+                    'Dilewati (sudah punya jadwal)' => $hasil->get('dilewati'),
+                ]);
             });
     }
 
-    private function notifikasiHasil(Carbon $bulan, string $label, string $output): void
+    /**
+     * Kalimat untuk admin dirakit DI SINI dari angka, bukan dari
+     * Artisan::output(). Sebelum 30 Nov 2026 panel menampilkan output CLI
+     * mentah, jadi teks terminal dan teks admin terpaksa jadi satu benda —
+     * dan baris barunya hilang di body notifikasi, sehingga lima kalimat
+     * statistik menyambung jadi satu paragraf.
+     *
+     * @param array<string, int> $angka Label yang dibaca admin => nilainya.
+     */
+    private function notifikasiHasil(Carbon $bulan, string $label, HasilGenerateJadwal $hasil, array $angka): void
     {
         $namaBulan = $bulan->translatedFormat('F Y');
 
-        // Kedua command nulis hasilnya lewat $this->info()/$this->warn() dalam
-        // bahasa hasil ("Jadwal dibuat/diupdate: X", "Dilewati: Y", atau
-        // peringatan kalau tidak ada assignment) — tidak menyebut nama
-        // command sama sekali, aman ditampilkan langsung ke admin.
+        $baris = collect($angka)
+            ->map(fn (int $nilai, string $teks) => e("{$teks}: {$nilai}"))
+            ->implode('<br>');
+
+        if ($hasil->adaAnomali()) {
+            $baris .= '<br><br>' . $this->teksAnomali($hasil);
+        }
+
         Notification::make()
             ->title("Jadwal {$label} untuk {$namaBulan} selesai diproses")
-            ->body(trim($output) ?: 'Tidak ada perubahan.')
-            ->success()
+            ->body(new HtmlString($baris))
+            ->color($hasil->adaAnomali() ? 'warning' : 'success')
+            ->persistent()
             ->send();
+    }
+
+    /**
+     * Anomali ditampilkan sebagai daftar NAMA, bukan satu baris peringatan
+     * yang hilang di tengah paragraf — supaya admin tahu persis siapa yang
+     * harus dibereskan.
+     */
+    private function teksAnomali(HasilGenerateJadwal $hasil): string
+    {
+        $bagian = [];
+
+        if ($hasil->karyawanRotasiSalahAssign !== []) {
+            $nama = collect($hasil->karyawanRotasiSalahAssign)
+                ->map(fn ($karyawan) => '• ' . e($karyawan->nama))
+                ->implode('<br>');
+
+            $bagian[] = '<strong>Dilewati — bertipe rotasi tapi masih punya penugasan shift periode:</strong><br>'
+                . $nama
+                . '<br>Lepas penugasannya di menu Shift Karyawan Umum, atau ubah tipe jadwalnya.';
+        }
+
+        if ($hasil->assignmentRusak !== []) {
+            $jumlah = count($hasil->assignmentRusak);
+            $bagian[] = "<strong>Dilewati — {$jumlah} penugasan shift tidak punya shift (data rusak).</strong>"
+                . '<br>Periksa menu Shift Karyawan Umum, atau hubungi admin sistem.';
+        }
+
+        return implode('<br><br>', $bagian);
     }
 }
