@@ -23,4 +23,18 @@ class JadwalFactory extends Factory
     {
         return $this->state(fn () => ['shift_id' => null, 'jenis' => 'libur']);
     }
+
+    /**
+     * Baris libur yang jatuh karena libur nasional (fase 95). Baris
+     * HariLibur-nya sendiri tidak ikut dibuat — test yang butuh NAMA
+     * liburnya harus membuatnya sendiri, seinstansi dengan karyawannya.
+     */
+    public function liburNasional(): static
+    {
+        return $this->state(fn () => [
+            'shift_id' => null,
+            'jenis' => 'libur',
+            'libur_nasional' => true,
+        ]);
+    }
 }

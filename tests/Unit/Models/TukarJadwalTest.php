@@ -6,6 +6,7 @@ use App\Models\Karyawan;
 use App\Models\Shift;
 use App\Models\TukarJadwal;
 use App\Models\User;
+use App\Models\HariLibur;
 
 beforeEach(function () {
     $this->instansi = Instansi::factory()->create();
@@ -139,4 +140,163 @@ it('isPindahSendiri false kalau jadwal_tujuan_id terisi', function () {
         ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
 
     expect($tukar->isPindahSendiri())->toBeFalse();
+});
+
+// ── fase 96: jejak libur nasional ────────────────────────────────────────
+
+it('mode tukar: jejak libur nasional yang diserap masuk ke baris yang menempati slotnya', function () {
+    $karyawanA = Karyawan::factory()->for($this->instansi)->create();
+    $karyawanB = Karyawan::factory()->for($this->instansi)->create();
+    $shift = Shift::factory()->for($this->instansi)->create();
+
+    // Dua libur nasional berbeda nama, satu di tiap tanggal — kalau jejaknya
+    // tertukar antar baris, nama yang muncul akan terbalik dan test ini merah.
+    HariLibur::create([
+        'instansi_id' => $this->instansi->id, 'tanggal' => '2026-08-01',
+        'nama' => 'Tahun Baru Islam', 'is_cuti_bersama' => false,
+    ]);
+    HariLibur::create([
+        'instansi_id' => $this->instansi->id, 'tanggal' => '2026-08-02',
+        'nama' => 'HUT RI', 'is_cuti_bersama' => false,
+    ]);
+
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+
+    // A libur nasional di tanggal B, B libur nasional di tanggal A — keduanya
+    // diserap saat swap.
+    Jadwal::factory()->liburNasional()->for($karyawanA)->create(['tanggal' => '2026-08-02']);
+    Jadwal::factory()->liburNasional()->for($karyawanB)->create(['tanggal' => '2026-08-01']);
+
+    $tukar = TukarJadwal::factory()
+        ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
+
+    $tukar->approveAndSwap($this->admin);
+
+    // jadwalB berakhir di (karyawanA, 2026-08-02) -> jejaknya HUT RI
+    // jadwalA berakhir di (karyawanB, 2026-08-01) -> jejaknya Tahun Baru Islam
+    expect($jadwalB->fresh()->keterangan)->toContain('HUT RI')
+        ->and($jadwalB->fresh()->keterangan)->not->toContain('Tahun Baru Islam')
+        ->and($jadwalA->fresh()->keterangan)->toContain('Tahun Baru Islam')
+        ->and($jadwalA->fresh()->keterangan)->not->toContain('HUT RI');
+});
+
+it('mode tukar: libur MINGGUAN yang diserap tidak meninggalkan jejak apa pun', function () {
+    $karyawanA = Karyawan::factory()->for($this->instansi)->create();
+    $karyawanB = Karyawan::factory()->for($this->instansi)->create();
+    $shift = Shift::factory()->for($this->instansi)->create();
+
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)
+        ->create(['tanggal' => '2026-08-02', 'keterangan' => 'Otomatis dari generator jadwal bulanan']);
+
+    Jadwal::factory()->libur()->for($karyawanA)->create(['tanggal' => '2026-08-02']);
+
+    $tukar = TukarJadwal::factory()
+        ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
+
+    $tukar->approveAndSwap($this->admin);
+
+    expect($jadwalB->fresh()->keterangan)->toBe('Otomatis dari generator jadwal bulanan');
+});
+
+it('mode tukar: jejak di-append, keterangan lama tidak hilang', function () {
+    $karyawanA = Karyawan::factory()->for($this->instansi)->create();
+    $karyawanB = Karyawan::factory()->for($this->instansi)->create();
+    $shift = Shift::factory()->for($this->instansi)->create();
+
+    HariLibur::create([
+        'instansi_id' => $this->instansi->id, 'tanggal' => '2026-08-02',
+        'nama' => 'HUT RI', 'is_cuti_bersama' => false,
+    ]);
+
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)
+        ->create(['tanggal' => '2026-08-02', 'keterangan' => 'Otomatis dari generator jadwal bulanan']);
+
+    Jadwal::factory()->liburNasional()->for($karyawanA)->create(['tanggal' => '2026-08-02']);
+
+    $tukar = TukarJadwal::factory()
+        ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
+
+    $tukar->approveAndSwap($this->admin);
+
+    expect($jadwalB->fresh()->keterangan)
+        ->toContain('Otomatis dari generator jadwal bulanan')
+        ->toContain('HUT RI');
+});
+
+it('mode pindah: baris libur nasional ditimpa, flag-nya tidak ikut terbawa ke baris kerja', function () {
+    $karyawan = Karyawan::factory()->for($this->instansi)->create();
+    $shift = Shift::factory()->for($this->instansi)->create();
+
+    HariLibur::create([
+        'instansi_id' => $this->instansi->id, 'tanggal' => '2026-08-05',
+        'nama' => 'HUT RI', 'is_cuti_bersama' => false,
+    ]);
+
+    $jadwalKerja = Jadwal::factory()->for($karyawan)->for($shift)
+        ->create(['tanggal' => '2026-08-01', 'jenis' => Jadwal::JENIS_REGULER]);
+
+    $liburNasional = Jadwal::factory()->liburNasional()->for($karyawan)
+        ->create(['tanggal' => '2026-08-05']);
+
+    $tukar = TukarJadwal::factory()
+        ->create(['jadwal_id' => $jadwalKerja->id, 'tanggal_baru' => '2026-08-05']);
+
+    $tukar->approveAndSwap($this->admin);
+
+    // Baris yang jadi hari KERJA: flag wajib false, jejaknya tersimpan
+    expect($liburNasional->fresh()->jenis)->toBe(Jadwal::JENIS_REGULER)
+        ->and($liburNasional->fresh()->shift_id)->toBe($shift->id)
+        ->and($liburNasional->fresh()->libur_nasional)->toBeFalse()
+        ->and($liburNasional->fresh()->keterangan)->toContain('HUT RI');
+
+    // Baris libur yang lahir di tanggal asal: ada KARENA tukar, bukan karena
+    // hari libur — flag-nya false.
+    expect($jadwalKerja->fresh()->jenis)->toBe(Jadwal::JENIS_LIBUR)
+        ->and($jadwalKerja->fresh()->shift_id)->toBeNull()
+        ->and($jadwalKerja->fresh()->libur_nasional)->toBeFalse()
+        ->and($jadwalKerja->fresh()->tanggal->toDateString())->toBe('2026-08-01');
+});
+
+it('liburNasionalYangTerdampak hanya menghitung baris libur nasional, bukan libur mingguan', function () {
+    $karyawanA = Karyawan::factory()->for($this->instansi)->create(['nama' => 'Si Pengaju']);
+    $karyawanB = Karyawan::factory()->for($this->instansi)->create();
+    $shift = Shift::factory()->for($this->instansi)->create();
+
+    HariLibur::create([
+        'instansi_id' => $this->instansi->id, 'tanggal' => '2026-08-02',
+        'nama' => 'HUT RI', 'is_cuti_bersama' => false,
+    ]);
+
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+
+    Jadwal::factory()->liburNasional()->for($karyawanA)->create(['tanggal' => '2026-08-02']);
+    Jadwal::factory()->libur()->for($karyawanB)->create(['tanggal' => '2026-08-01']);
+
+    $tukar = TukarJadwal::factory()
+        ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
+
+    $terdampak = $tukar->liburNasionalYangTerdampak();
+
+    expect($terdampak)->toHaveCount(1)
+        ->and($terdampak[0]['nama_karyawan'])->toBe('Si Pengaju')
+        ->and($terdampak[0]['nama_libur'])->toBe('HUT RI')
+        ->and($tukar->ringkasanLiburNasionalTerdampak())->toContain('HUT RI');
+});
+
+it('liburNasionalYangTerdampak kosong kalau tidak ada libur nasional yang terlibat', function () {
+    $karyawan = Karyawan::factory()->for($this->instansi)->create();
+    $shift = Shift::factory()->for($this->instansi)->create();
+
+    $jadwalKerja = Jadwal::factory()->for($karyawan)->for($shift)->create(['tanggal' => '2026-08-01']);
+    Jadwal::factory()->libur()->for($karyawan)->create(['tanggal' => '2026-08-05']);
+
+    $tukar = TukarJadwal::factory()
+        ->create(['jadwal_id' => $jadwalKerja->id, 'tanggal_baru' => '2026-08-05']);
+
+    expect($tukar->liburNasionalYangTerdampak())->toBeEmpty()
+        ->and($tukar->ringkasanLiburNasionalTerdampak())->toBeNull();
 });

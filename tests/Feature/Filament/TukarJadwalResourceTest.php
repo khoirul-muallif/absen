@@ -878,3 +878,45 @@ it('pesan error konflik tukar beda tanggal menyebut nama, tanggal, dan shift yan
 
     // Isi pesan dicek lewat livewire errors bag, bukan cuma field-nya
 });
+
+it('tanggal libur nasional tetap bisa dipilih sebagai tujuan mode Pindah', function () {
+    $instansi = Instansi::factory()->create();
+    $shift = Shift::factory()->create(['instansi_id' => $instansi->id]);
+    $pengaju = Karyawan::factory()->rotasi()->create(['instansi_id' => $instansi->id]);
+
+    $jadwalKerja = Jadwal::factory()->create([
+        'karyawan_id' => $pengaju->id, 'shift_id' => $shift->id,
+        'tanggal' => today()->addDays(2), 'jenis' => 'reguler',
+    ]);
+
+    $tanggalLiburNasional = today()->addDays(10);
+    Jadwal::factory()->liburNasional()->create([
+        'karyawan_id' => $pengaju->id,
+        'tanggal' => $tanggalLiburNasional,
+    ]);
+
+    // Keputusan RS 27 Nov 2026: BOLEH pindah ke libur nasional, asal terlihat.
+    // Ini yang nyaris mati diam-diam kalau 'label' dipakai sebagai logika —
+    // mengubahnya jadi 'Libur Nasional' membuat ketiga pembanding
+    // label === 'Libur' jadi false, dan tanggalnya berhenti bisa dipilih
+    // tanpa error apa pun. Logikanya sekarang di flag 'libur'.
+    livewire(CreateTukarJadwal::class)
+        ->fillForm([
+            'mode' => 'pindah',
+            'karyawan_pengaju_filter' => $pengaju->id,
+            'jadwal_id' => $jadwalKerja->id,
+            'tanggal_baru' => $tanggalLiburNasional->toDateString(),
+            'alasan' => 'Tes pindah ke hari libur nasional',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $map = (new \ReflectionMethod(\App\Filament\Resources\TukarJadwals\Schemas\TukarJadwalForm::class, 'tanggalJadwalMap'))
+        ->invoke(null, $pengaju->id);
+
+    $info = $map[$tanggalLiburNasional->toDateString()];
+
+    expect($info['label'])->toBe('Libur Nasional')
+        ->and($info['libur'])->toBeTrue()
+        ->and($info['libur_nasional'])->toBeTrue();
+});
