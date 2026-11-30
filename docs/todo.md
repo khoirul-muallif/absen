@@ -98,41 +98,36 @@ lalu.
       Dicatat 10 Nov 2026, ditulis ulang 27 Nov 2026 setelah memeriksa
       source.
 
-- [ ] **TukarJadwal memperlakukan semua baris libur sama** — lanjutan
-      fase 95, yang sudah menambahkan `jadwals.libur_nasional`. Sisi
-      generator sudah selesai; yang belum TukarJadwal.
+- [ ] **TukarJadwal × libur nasional — langkah 2-4** — langkah 1 selesai
+      (fase 96, commit `41ff505`): jejak libur nasional tidak lagi hilang
+      saat approve.
 
-      Tiga dari empat poin catatan lama sudah tidak berlaku: generator
-      bulanan ternyata SUDAH membuat baris libur mingguan eksplisit
-      (asimetri umum-vs-rotasi hilang), dan kolom baru sudah
-      membedakan mingguan dari nasional.
+      Dua pertanyaan lama sudah terjawab dan tidak perlu dibuka lagi:
+      serap-vs-timpa → timpa di cabang pindah-sendiri, serap + jejak di
+      cabang tukar; haruskah kedua cabang disamakan → tidak, karena
+      `Unique(karyawan_id, tanggal)` membuat timpa mustahil di cabang
+      tukar tanpa memutus `tukar_jadwals.jadwal_tujuan_id`. Alasannya
+      sudah jadi komentar di `approveAndSwap()`.
 
-      Yang tersisa, dan lebih dalam dari dugaan semula: di
-      `approveAndSwap()` cabang tukar dua-orang, baris libur yang
-      "diserap" benar-benar `delete()`. Kalau itu libur nasional,
-      catatannya lenyap dari `jadwals` sama sekali — kolom baru tidak
-      menolong karena barisnya sudah tidak ada.
+      **Langkah 2 — visibilitas** (keputusan RS 27 Nov: boleh ke libur
+      nasional, tapi harus TERLIHAT). Helper daftar libur nasional yang
+      terdampak; `modalDescription()` tombol Setujui menyebut tanggal &
+      nama liburnya; label `'Libur'` → `'Libur Nasional'` di
+      `TukarJadwalForm::tanggalJadwalMap()` (satu sumber kebenaran, ikut
+      terlihat di DatePicker, Placeholder shift info, dan preview
+      konflik sekaligus); badge di tabel approval.
 
-      Dan dua cabang memperlakukannya berbeda: pindah-sendiri MENUKAR
-      baris libur (simetris, reversibel), tukar dua-orang MENGHAPUS.
-      Belum pernah diputuskan apakah itu disengaja.
+      **Langkah 3 — kontrak API.** Expose `libur_nasional` di response
+      jadwal supaya FE bisa memperingatkan pengaju saat memilih tanggal.
+      Sisi FE-nya tetap dipisah, tapi kontraknya jelas duluan.
 
-      Keputusan yang sudah diambil (27 Nov): karyawan BOLEH pindah/tukar
-      ke hari libur nasional, tapi harus TERLIHAT — pengaju diberi tahu
-      saat memilih tanggal tujuan, admin melihat tandanya di layar
-      approval.
+      **Langkah 4 — test.** Belum ada satu pun yang mengunci langkah 1.
+      Minimal: jejak tersimpan di baris yang bertahan (cabang tukar),
+      flag jadi `false` dan tidak ikut terbawa (cabang pindah), libur
+      mingguan tidak menghasilkan jejak apa pun, dan regression fase 95
+      (rotasi `berlaku_saat_libur_nasional` tetap `piket`/`false`).
 
-      Yang masih perlu diputuskan: serap (hapus) atau timpa (baris tetap
-      ada, jadi hari kerja)? Dan haruskah kedua cabang disamakan?
-
-      Validasi pengajuan ada di `TukarJadwalController::ajukan()`, bukan
-      di model — `ajukanPindah()` yang disebut catatan lama tidak ada.
-
-      Sisi FE (tombol Ajukan Tukar/Pindah muncul juga untuk
-      cuti/dinas/libur, status-06-11-26.md) sengaja DIPISAH, bukan
-      digarap bersama: backend dulu sampai kontraknya jelas.
-
-      Dicatat 9 Nov 2026, ditulis ulang 27 Nov 2026 setelah fase 95.
+      Dicatat 9 Nov 2026, ditulis ulang 30 Nov 2026 setelah fase 96.
 
 - [ ] **Ekstrak generator jadwal dari command ke kelas biasa** —
       GenerateJadwal memanggil `Artisan::call()` lalu menampilkan
@@ -186,3 +181,19 @@ lalu.
 - [ ] Tambah accessor `Lembur::getDurasiMenitAttribute()` (computed, bukan
       kolom DB) kalau nanti ada kebutuhan laporan/payroll lembur — aware
       kasus lintas tengah malam (jam_selesai < jam_mulai → +1 hari).
+      
+- [ ] **Arti `jadwals.libur_nasional` ditulis berbeda di dua tempat** —
+      untuk baris libur MINGGUAN yang kebetulan jatuh di tanggal libur
+      nasional, `GenerateJadwalBulanan` menulis `false` (cek hari kerja
+      di langkah 2 berjalan sebelum cek hari libur di langkah 4),
+      sementara `BackfillLiburNasionalJadwal` menandainya `true` dan
+      docblock-nya menyatakan itu disengaja.
+
+      CHANGELOG fase 95 menulis kolomnya menjawab "jatuh KARENA libur
+      nasional"; docblock backfill menulis "jatuh DI libur nasional".
+      Dua dokumen, dua arti, ditulis di hari yang sama. Jadi dua baris
+      identik bisa berbeda nilai tergantung mana yang jalan duluan.
+
+      Belum merugikan: belum ada laporan yang membaca kolom ini, dan
+      jejak fase 96 benar di kedua tafsir. Taruhannya naik begitu ada
+      yang membacanya. Dicatat 30 Nov 2026.

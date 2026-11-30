@@ -5,6 +5,73 @@
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
 
 ---
+---
+## fase 96: jejak libur nasional di TukarJadwal
+
+Commit `41ff505`. Langkah 1 dari 4 (visibilitas, kontrak API, dan test
+menyusul).
+
+### Kolom fase 95 tidak pernah sampai ke approveAndSwap()
+
+`approveAndSwap()` ditulis jauh sebelum kolom `libur_nasional` ada, dan
+tidak ikut diperbarui saat kolomnya ditambahkan. Akibatnya berbeda di
+dua cabangnya.
+
+**Pindah-sendiri** menukar isi dua baris, tapi tidak menyentuh kolom
+baru. Baris libur nasional di tanggal tujuan berubah jadi
+`reguler`/`piket` sementara flag-nya tetap `true` — baris non-libur yang
+mengaku libur nasional, persis kebalikan dari arti yang dikunci fase 95.
+Sudah terjadi sejak kolomnya lahir, cuma belum pernah dieksekusi di data
+nyata.
+
+**Tukar dua-orang** menghapus baris libur yang diserap, jadi tidak ada
+baris yang bisa diberi flag sama sekali.
+
+### Dua cabang memang tidak bisa disamakan
+
+Pertanyaan todo "haruskah kedua cabang disamakan?" dijawab: tidak, dan
+alasannya struktural, bukan selera.
+
+Pindah-sendiri = satu karyawan, dua tanggal → yang bertukar ISI baris,
+jumlah barisnya tetap. Tukar = dua karyawan, tanggal terpaku → yang
+bertukar KEPEMILIKAN, sehingga baris libur existing dan jadwal
+pasangannya sama-sama menuju slot `(karyawan_id, tanggal)` yang sama.
+`Unique(karyawan_id, tanggal)` cuma mengizinkan satu bertahan.
+
+"Timpa" di cabang tukar berarti menyalin isi `$jadwalB` ke baris libur
+lalu menghapus `$jadwalB` — yang memutus `tukar_jadwals.jadwal_tujuan_id`
+dan mengorbankan histori pengajuan demi menyelamatkan baris jadwal.
+Pertukaran yang jelas merugikan. Alasan ini sekarang jadi komentar di
+kode supaya tidak ditanyakan ulang.
+
+### Yang dipilih: timpa di satu cabang, serap + jejak di cabang lain
+
+Pindah-sendiri: kedua baris disetel `libur_nasional => false` eksplisit.
+Baris libur yang lahir dari swap ada KARENA swap, bukan karena hari
+liburnya.
+
+Tukar: jejaknya dititipkan ke baris yang bertahan di slot yang sama,
+lewat `keterangan`, dibaca sebelum `delete()`. Append dengan pemisah
+` | `, bukan menimpa — keterangan generator tetap berguna melacak asal
+baris.
+
+Taruhannya memang lebih rendah dari dugaan awal: tanggalnya tetap ada di
+`hari_liburs`, karena kolom fase 95 menandai baris, bukan tanggal. Yang
+hilang cuma jejak naratif di baris jadwal.
+
+### Nama libur dari hari_liburs, bukan keterangan
+
+`GenerateJadwalRotasi` tidak menulis `keterangan` sama sekali, dan
+`GenerateJadwalBulanan` cuma menulis kalimat generik tanpa nama
+liburnya. Sumber yang sama dipakai `jadwal:backfill-libur-nasional`,
+dengan alasan yang sama.
+
+### Terbuka
+
+776 test tetap hijau, dan tidak ada satu pun yang menyentuh perilaku
+baru ini — tidak ada test lama yang meng-assert `keterangan` baris hasil
+swap. Dikunci di langkah 4.
+
 ## fase 95: kolom libur_nasional untuk membedakan dua jenis libur
 
 Commit `d01b862`, dokumen di `5f45769`.
