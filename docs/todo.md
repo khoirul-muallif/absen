@@ -25,8 +25,8 @@ Karyawan yang tertinggal di langkah 2 atau 3 bisa dilihat lewat filter
 ikut muncul di notifikasi setelah import.
 
 Sisa pekerjaan: satu menunggu masukan pihak RS, satu berukuran satu sesi
-sendiri (cuti tahunan), dua catatan saat deploy, dan empat catatan kecil
-di Lain-lain. Tidak ada lagi yang bisa digarap sambil lalu.
+sendiri (cuti tahunan: beri jalan memberikan kuota), dua catatan saat
+deploy, dan empat catatan kecil di Lain-lain. Tidak ada lagi yang bisa digarap sambil lalu.
 
 ## Kebutuhan masukan dari pihak RS
 
@@ -54,47 +54,36 @@ di Lain-lain. Tidak ada lagi yang bisa digarap sambil lalu.
 
 ## Yang ukurannya satu sesi sendiri
 
-- [ ] **Hak cuti tahunan berdasarkan masa kerja belum ada mekanismenya**
-      — bukan sekadar "tambahkan cek masa kerja". Diperiksa ke source 27
-      Nov, dan dua catatan lama ternyata keliru.
+- [ ] **Cuti tahunan: beri jalan memberikan kuota** — mekanismenya sudah
+      ada (fase 100), tapi belum bisa dijalankan dari mana pun. Akibatnya
+      SEKARANG: tidak ada cuti tahunan yang bisa disetujui sama sekali,
+      karena ketiadaan baris `kuota_cutis` berarti belum berhak.
 
-      **Tidak ada generator kuota sama sekali.** Catatan lama bertanya
-      apakah seeder/command KuotaCuti menyaring `tanggal_bergabung` —
-      tidak ada yang bisa menyaring, karena baris `kuota_cutis` HANYA
-      lahir dari `KuotaCuti::pastikanUntuk()`, yang dipanggil saat
-      approve pertama. Bukan di awal tahun, bukan saat karyawan dibuat.
+      **Yang sudah selesai:** `PemberiKuotaCuti` (20 test) menghitung
+      kuota per periode dari `tanggal_bergabung` — berhak mulai bulan
+      yang sama setahun sesudah masuk, 1 hari per bulan yang dilalui,
+      dibatasi `default_kuota`. Idempoten, tidak pernah menimpa baris
+      yang sudah ada. Fallback `?? default_kuota` dicabut di tiga tempat.
 
-      **Karyawan baru memang bisa cuti tahunan**, tapi lewat jalur yang
-      berbeda dari dugaan: `sisaUntuk()` mengembalikan null saat baris
-      belum ada, lalu `CutiController::ajukan()` jatuh ke
-      `?? $jenisCuti->default_kuota` — 12 hari penuh. Fallback itu
-      keputusan sadar fase 22 ("tidak ada dasar untuk menolak"), bukan
-      kelalaian.
+      **Yang belum, dua hal:**
 
-      Aturan dari pihak RS (27 Nov 2026):
-      - Cuti TAHUNAN saja. Sakit/melahirkan tidak menunggu.
-      - Patokan BULAN, bukan tanggal. Masuk 15 Maret 2026 → berhak
-        mulai 1 Maret 2027.
-      - Kuota MENGALIR per periode, 1 hari per bulan. Contoh orang itu
-        di 2027: semester 1 (Mar–Jun) = 4 hari, semester 2 = 6 hari
-        penuh. 2028 dan seterusnya 6 per semester.
-      - Admin bisa menimpa lewat form.
+      1. Command + halaman panel untuk menjalankan generatornya. Pola
+         Generate Jadwal (fase 97): kelas `App\Support` sudah ada, tinggal
+         command tipis + action di panel. Dijalankan admin tiap awal
+         periode. CATATAN: ini menambah prasyarat KEEMPAT di daftar deploy
+         pertama, dan daftar itu sudah tiga langkah.
 
-      Konsekuensi: yang perlu dibuat bukan validasi, tapi mekanisme
-      pemberian kuota yang selama ini tidak ada — command yang membuat
-      baris per periode dari `tanggal_bergabung`, pencabutan (atau
-      pembalikan arti) fallback `?? default_kuota` di CutiController,
-      dan form admin untuk menimpa. Yang terakhir membuat pencabutan
-      fallback aman: ada jalan keluar untuk kasus khusus.
+      2. Form admin Kuota Cuti untuk menimpa kasus khusus. Menunya sudah
+         ada di sidebar, jadi kemungkinan tinggal memastikan admin bisa
+         membuat baris baru (bukan cuma mengedit yang ada). Pesan error
+         di `afterApprove()` sudah menunjuk ke sana — kalau menunya tidak
+         bisa membuat baris, pesannya berbohong.
 
-      Belum dibaca dan WAJIB dibaca sebelum menulis: `Cuti::afterApprove()`
-      dan `Cuti::hariPendingUntuk()`, untuk melihat utuh bagaimana
-      `terpakai` bergerak.
+      Belum ditanyakan ke RS: jenis cuti selain yang empat di seeder
+      mungkin ada, dan pencabutan fallback ikut mengenai jenis apa pun
+      yang `potong_kuota = true`. Sekarang aman karena cuma Cuti Tahunan.
 
-      Karyawan kontrak/magang: belum ditanyakan.
-
-      Dicatat 10 Nov 2026, ditulis ulang 27 Nov 2026 setelah memeriksa
-      source.
+      Dicatat 10 Nov 2026, ditulis ulang 30 Nov 2026 setelah fase 100.
 
 
 ## Lain-lain

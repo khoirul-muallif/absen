@@ -5,6 +5,104 @@
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
 
 ---
+## fase 100: cuti tahunan berbasis masa kerja
+
+Commit `e76717f`, `4cff80d`, `1ff1ce6`, `d6232dd`. Mekanismenya selesai;
+jalan untuk menjalankannya belum (lihat Terbuka).
+
+### Tiga klaim catatan yang keliru, lagi
+
+**"Fallback memberi 12 hari penuh."** Seeder sudah lama diubah: Cuti
+Tahunan `periode_kuota = 'semesteran'` dengan `default_kuota = 6`. Jadi
+fallback-nya 6 per semester, bukan 12 setahun. Masih salah menurut aturan
+RS, tapi salahnya lebih kecil — dan migrasi konfigurasi yang sempat
+direncanakan tidak perlu.
+
+**"Perlu kolom penanda jenis cuti berbasis masa kerja."** Tidak perlu.
+Blok kuota di `ajukan()` dan `afterApprove()` dua-duanya dibungkus
+`if (potong_kuota)`, dan hanya Cuti Tahunan yang bernilai true. Sakit,
+melahirkan, dan menikah tidak pernah masuk jalur itu.
+
+**"`is_tahunan` kandidat alami untuk penanda itu."** Kolomnya ternyata
+mati — 16 kemunculan di repo, semuanya penulisan atau tampilan. Dan
+isinya berbohong: Cuti Tahunan `is_tahunan = true` sementara
+`periode_kuota = 'semesteran'`, dengan helper text yang menjanjikan
+"kuota di-reset tiap tahun". Sementara `periode_kuota` yang
+benar-benar menentukan perilaku tidak muncul di panel sama sekali.
+
+Admin memegang tuas yang tidak tersambung, dan tidak punya kendali atas
+yang tersambung. Dibuang, diganti Select `periode_kuota` yang di-disable
+begitu ada baris kuota — mengubahnya membuat baris lama yatim.
+
+### Satu keputusan RS yang ternyata tidak butuh kode
+
+"Sisa semester 1 hangus." Baris `kuota_cutis` sudah di-key per
+`(tahun, semester)` dan tidak ada satu pun tempat yang membaca sisa
+periode sebelumnya. Jadi hangus sudah menjadi perilaku bawaan — yang
+perlu dilakukan justru TIDAK menambahkan carry-over.
+
+Begitu juga "kontrak/magang diabaikan": generator tidak menyaring
+`status_pegawai`, satu cabang lebih sedikit.
+
+### PemberiKuotaCuti
+
+Berhak mulai bulan yang sama setahun sesudah bergabung (tanggalnya
+diabaikan: masuk 15 Maret dan 1 Maret sama-sama berhak 1 Maret). Kuota
+satu periode = jumlah bulan periode itu yang berada pada atau sesudah
+bulan berhak, dibatasi `default_kuota`.
+
+Periode yang nol TIDAK dibuat barisnya, bukan dibuat berisi nol. Bedanya
+jadi dasar pesan ke karyawan: baris berkuota 0 berarti "berhak tapi
+habis", ketiadaan baris berarti "belum berhak".
+
+Idempoten, dan tidak pernah menimpa baris yang sudah ada — admin boleh
+menaikkan kuota untuk kasus khusus, dan menjalankan ulang generator tidak
+boleh membatalkan keputusannya.
+
+Dua puluh test, termasuk batas persis di pergantian semester: masuk Juni
+dapat 1 hari di semester 1, masuk Juli dapat 0.
+
+### Fallback ada di TIGA tempat, bukan satu
+
+Catatan todo cuma menyebut `CutiController::ajukan()`.
+
+`CutiController::kuota()` juga: karyawan yang belum berhak MELIHAT kuota
+penuh di aplikasi, lalu ditolak saat mengajukan. Field `belum_berhak`
+ditambahkan supaya FE bisa membedakan 0-karena-habis dari
+0-karena-belum-berhak.
+
+Dan yang paling serius, tidak ada di catatan mana pun:
+`Cuti::afterApprove()` memanggil `pastikanUntuk()` yang membuat baris
+berkuota `default_kuota` penuh kalau belum ada — lalu pengecekan
+`terpakai + jumlah_hari > kuota` membandingkan terhadap kuota yang baru
+dibuatnya sendiri. Approve untuk karyawan yang belum berhak selalu lolos.
+Admin mengira sistem menolak, padahal menyetujui. Di jalur approve, dan
+tidak terlihat dari mana pun.
+
+`firstOrFail()` jadi `first()`: ketiadaan baris sekarang keadaan wajar
+yang perlu dijelaskan, bukan `ModelNotFoundException` yang jadi 500.
+
+### Dua puluh dua test menyesuaikan diri
+
+Semuanya fixture yang mengandalkan fallback lama — tidak satu pun
+menyingkap bug. Dua test dibalik artinya karena memang menguji kebijakan
+fase 22 yang dicabut; `KuotaCutiTanpaRowTest` sekarang tidak cocok lagi
+namanya.
+
+Satu pelajaran soal cara kerja: perbaikan ditempel ke `beforeEach` dan
+membuat 16 test merah sekaligus karena variabel yang dipakai baru lahir
+di dalam tiap test. Setelah itu dikerjakan per file, selesai satu baru
+lanjut — dan sisanya lurus.
+
+### Terbuka
+
+Generator belum bisa dijalankan dari mana pun, jadi SEKARANG tidak ada
+cuti tahunan yang bisa disetujui sama sekali. Command + halaman panel,
+dan form admin Kuota Cuti, dicatat di `todo.md`.
+
+823 test, 2336 assertions.
+
+---
 ## fase 99: verifikasi panel, dan bug yang cuma terlihat dari sana
 
 Commit `4e7e697`, plus tiga test penutup fase 97.
