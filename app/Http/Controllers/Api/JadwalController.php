@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\HariLibur;
 use App\Models\Jadwal;
 use App\Models\TukarJadwal;
 use Illuminate\Http\JsonResponse;
@@ -32,13 +33,16 @@ class JadwalController extends Controller
             ->get();
 
         $jadwalIdSedangDiajukan = self::jadwalIdSedangDiajukan($jadwals->pluck('id'));
+        $petaLibur = self::petaLiburNasional(
+            $karyawan->instansi_id, $request->tanggal_mulai, $request->tanggal_selesai
+        );
 
         return response()->json([
             'success' => true,
             'data' => [
                 'total' => $jadwals->count(),
                 'records' => $jadwals->map(
-                    fn ($j) => self::format($j, $jadwalIdSedangDiajukan)
+                    fn ($j) => self::format($j, $jadwalIdSedangDiajukan, $petaLibur)
                 ),
             ],
         ]);
@@ -76,12 +80,18 @@ class JadwalController extends Controller
 
         $jadwalIdSedangDiajukan = self::jadwalIdSedangDiajukan($jadwals->pluck('id'));
 
+        // Semua baris di sini seinstansi dengan pemanggil (dijamin whereHas
+        // di atas), jadi satu peta cukup.
+        $petaLibur = self::petaLiburNasional(
+            $karyawan->instansi_id, $request->tanggal, $request->tanggal
+        );
+
         return response()->json([
             'success' => true,
             'data' => [
                 'total' => $jadwals->count(),
                 'records' => $jadwals->map(
-                    fn ($j) => self::format($j, $jadwalIdSedangDiajukan, sertakanKaryawan: true)
+                    fn ($j) => self::format($j, $jadwalIdSedangDiajukan, $petaLibur, sertakanKaryawan: true)
                 ),
             ],
         ]);
@@ -106,13 +116,48 @@ class JadwalController extends Controller
             ->all();
     }
 
-    private static function format(Jadwal $j, array $jadwalIdSedangDiajukan, bool $sertakanKaryawan = false): array
+    /**
+     * ['Y-m-d' => nama libur] untuk satu instansi dalam satu rentang.
+     *
+     * SENGAJA sekali per request, bukan lewat Jadwal::namaLiburNasional()
+     * per baris — itu akan jadi N+1 di endpoint yang mengembalikan jadwal
+     * sebulan penuh. Pola yang sama dipakai GenerateJadwalRotasi.
+     */
+    private static function petaLiburNasional(?int $instansiId, string $mulai, string $selesai): array
     {
+        if (! $instansiId) {
+            return [];
+        }
+
+        return HariLibur::where('instansi_id', $instansiId)
+            ->meliburkan()
+            ->whereBetween('tanggal', [$mulai, $selesai])
+            ->get()
+            ->mapWithKeys(fn (HariLibur $h) => [$h->tanggal->format('Y-m-d') => $h->nama])
+            ->all();
+    }
+
+    private static function format(
+        Jadwal $j,
+        array $jadwalIdSedangDiajukan,
+        array $petaLiburNasional = [],
+        bool $sertakanKaryawan = false
+    ): array {
+        // libur_nasional dibaca dari kolomnya sendiri (fase 95), BUKAN dari
+        // ada/tidaknya tanggal ini di peta: karyawan rotasi dengan pola
+        // berlaku_saat_libur_nasional tetap piket di tanggal libur nasional,
+        // dan barisnya memang bukan libur nasional. Peta cuma sumber NAMA.
+        $liburNasional = (bool) $j->libur_nasional;
+
         $data = [
             'jadwal_id' => $j->id,
             'tanggal' => $j->tanggal->format('d M Y'),
             'jenis' => $j->jenis,
             'shift' => $j->shift?->nama_shift,
+            'libur_nasional' => $liburNasional,
+            'nama_libur' => $liburNasional
+                ? ($petaLiburNasional[$j->tanggal->format('Y-m-d')] ?? null)
+                : null,
             'bisa_diajukan' => ! in_array($j->id, $jadwalIdSedangDiajukan, true),
         ];
 
