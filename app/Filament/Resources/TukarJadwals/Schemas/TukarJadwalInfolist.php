@@ -38,6 +38,21 @@ class TukarJadwalInfolist
                     ->visible(fn ($record) => $record->isPindahSendiri()),
                 TextEntry::make('alasan')
                     ->columnSpanFull(),
+                TextEntry::make('alasan')
+                    ->columnSpanFull(),
+                // Hanya tampil selama pengajuan masih bisa diproses:
+                // sesudah approve baris liburnya sudah diserap/ditimpa,
+                // jadi query-nya kosong dan kalimat ini akan berbohong
+                // kalau tetap dipaksa muncul. Jejak pasca-approve ada di
+                // `keterangan` baris jadwal (fase 96).
+                TextEntry::make('libur_nasional_terdampak')
+                    ->label('⚠️ Libur nasional yang terdampak')
+                    ->state(fn ($record) => $record->ringkasanLiburNasionalTerdampak())
+                    ->helperText('Hari libur nasional ini akan hilang dari jadwal karyawan yang bersangkutan kalau pengajuan disetujui.')
+                    ->color('warning')
+                    ->columnSpanFull()
+                    ->visible(fn ($record) => $record->isPending()
+                        && $record->ringkasanLiburNasionalTerdampak() !== null),
                 TextEntry::make('status')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {

@@ -95,9 +95,18 @@ class TukarJadwalsTable
                         ->color('success')
                         ->visible(fn ($record) => $record->isPending())
                         ->requiresConfirmation()
-                        ->modalDescription(fn ($record) => $record->isPindahSendiri()
-                            ? 'Jadwal akan langsung dipindah ke tanggal baru setelah disetujui.'
-                            : 'Jadwal kedua karyawan akan langsung tertukar setelah disetujui.')
+                        ->modalDescription(function ($record) {
+                            $dasar = $record->isPindahSendiri()
+                                ? 'Jadwal akan langsung dipindah ke tanggal baru setelah disetujui.'
+                                : 'Jadwal kedua karyawan akan langsung tertukar setelah disetujui.';
+
+                            $libur = $record->ringkasanLiburNasionalTerdampak();
+
+                            return $libur
+                                ? $dasar . ' ⚠️ Perhatikan: ' . $libur
+                                    . '. Hari libur nasional itu akan hilang dari jadwalnya.'
+                                : $dasar;
+                        })
                         ->action(function ($record) {
                             try {
                                 $record->approveAndSwap(auth()->user());

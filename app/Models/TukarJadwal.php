@@ -159,6 +159,67 @@ class TukarJadwal extends Model
     }
 
     /**
+     * Baris libur NASIONAL yang akan diserap/ditimpa kalau pengajuan ini
+     * disetujui — dipakai memperlihatkan konsekuensinya ke admin SEBELUM
+     * tombol Setujui ditekan (keputusan RS 27 Nov 2026: boleh ke libur
+     * nasional, tapi harus terlihat).
+     *
+     * Dihitung dari keadaan DB saat ini, jadi bisa berubah antara halaman
+     * dimuat dan tombol ditekan. Ini alat bantu lihat, BUKAN validasi —
+     * yang menjaga kebenaran tetap approveAndSwap() di dalam transaksi.
+     *
+     * @return array<int, array{nama_karyawan: string, tanggal: \Carbon\Carbon, nama_libur: ?string}>
+     */
+    public function liburNasionalYangTerdampak(): array
+    {
+        $query = Jadwal::with('karyawan')
+            ->where('jenis', Jadwal::JENIS_LIBUR)
+            ->where('libur_nasional', true);
+
+        if ($this->isPindahSendiri()) {
+            if (! $this->tanggal_baru) {
+                return [];
+            }
+
+            $query->where('karyawan_id', $this->karyawan_pengaju_id)
+                ->where('tanggal', $this->tanggal_baru->toDateString())
+                ->where('id', '!=', $this->jadwal_id);
+        } else {
+            $query->where(fn ($q) => $q
+                ->where(fn ($s) => $s
+                    ->where('karyawan_id', $this->karyawan_pengaju_id)
+                    ->where('tanggal', $this->tanggal_tujuan?->toDateString()))
+                ->orWhere(fn ($s) => $s
+                    ->where('karyawan_id', $this->karyawan_tujuan_id)
+                    ->where('tanggal', $this->tanggal_asal?->toDateString())))
+                ->whereNotIn('id', array_filter([$this->jadwal_id, $this->jadwal_tujuan_id]));
+        }
+
+        return $query->get()
+            ->map(fn (Jadwal $j) => [
+                'nama_karyawan' => $j->karyawan?->nama ?? '-',
+                'tanggal' => $j->tanggal,
+                'nama_libur' => $j->namaLiburNasional(),
+            ])
+            ->all();
+    }
+
+    public function ringkasanLiburNasionalTerdampak(): ?string
+    {
+        $terdampak = $this->liburNasionalYangTerdampak();
+
+        if (! $terdampak) {
+            return null;
+        }
+
+        return collect($terdampak)
+            ->map(fn (array $i) => $i['nama_karyawan'] . ' jadi masuk kerja di '
+                . $i['tanggal']->format('d M Y')
+                . ' (' . ($i['nama_libur'] ?: 'libur nasional') . ')')
+            ->implode('; ');
+    }
+
+    /**
      * Approve sekaligus menerapkan perubahan jadwal.
      *
      * FIX race condition: sebelum eksekusi swap/pindah, validasi ulang bahwa

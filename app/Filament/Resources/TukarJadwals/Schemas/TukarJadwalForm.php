@@ -52,7 +52,7 @@ class TukarJadwalForm
                         if ($state === 'pindah') {
                             $tersedia = self::tanggalJadwalMap($get('karyawan_pengaju_filter'));
                             $tanggal = $get('tanggal_pengajuan');
-                            if ($tanggal && isset($tersedia[$tanggal]) && $tersedia[$tanggal]['label'] === 'Libur') {
+                            if ($tanggal && isset($tersedia[$tanggal]) && $tersedia[$tanggal]['libur']) {
                                 $set('tanggal_pengajuan', null);
                                 $set('jadwal_id', null);
                             }
@@ -364,7 +364,7 @@ class TukarJadwalForm
                         );
 
                         return collect($semua)
-                            ->reject(fn ($info) => $info['label'] === 'Libur')
+                            ->reject(fn ($info) => $info['libur'])
                             ->keys()
                             ->toArray();
                     })
@@ -452,7 +452,16 @@ class TukarJadwalForm
             ->mapWithKeys(fn (Jadwal $jadwal) => [
                 $jadwal->tanggal->format('Y-m-d') => [
                     'id' => $jadwal->id,
-                    'label' => $jadwal->shift ? $jadwal->shift->nama_shift : 'Libur',
+                    // 'label' CUMA untuk ditampilkan. Jangan dipakai
+                    // membandingkan apa pun — pakai 'libur' di bawah.
+                    // Sebelum 30 Nov 2026 tiga tempat membandingkan
+                    // label === 'Libur', jadi menambah varian teks apa
+                    // pun akan mematikannya diam-diam.
+                    'label' => $jadwal->shift
+                        ? $jadwal->shift->nama_shift
+                        : ($jadwal->libur_nasional ? 'Libur Nasional' : 'Libur'),
+                    'libur' => ! $jadwal->shift,
+                    'libur_nasional' => (bool) $jadwal->libur_nasional,
                 ],
             ])
             ->toArray();
@@ -514,7 +523,7 @@ class TukarJadwalForm
             $key = $cursor->format('Y-m-d');
             if (! isset($tersedia[$key])) {
                 $disabled[] = $key;
-            } elseif ($kecualikanLibur && $tersedia[$key]['label'] === 'Libur') {
+            } elseif ($kecualikanLibur && $tersedia[$key]['libur']) {
                 $disabled[] = $key;
             }
             $cursor->addDay();
