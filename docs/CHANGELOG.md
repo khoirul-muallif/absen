@@ -5,6 +5,66 @@
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
 
 ---
+## fase 98: test dua modal Filament, dan satu lubang yang ditemukan
+
+Commit `7775a97` (bulk action), `6a0fa52` (import).
+
+### Berkas hilang saat commit: halaman error 500
+
+Langkah 2 import hanya menangkap `SheetNotFoundException`. Kalau path-nya
+masih tersimpan di properti Livewire tapi berkasnya sudah tidak ada di
+disk, maatwebsite melempar `FileNotFoundException` dari
+`TemporaryFile.php` — dan admin dapat halaman error.
+
+Jalurnya nyata, bukan karangan: `$berkasImport` bertahan lintas request,
+sementara `bersihkanBerkasLama()` menghapus apa pun di folder itu yang
+lebih tua dari sehari. Admin yang membuka pratinjau, meninggalkannya
+semalam, lalu kembali dan menekan Impor — berkasnya sudah dibersihkan
+oleh import admin lain. Penjaga `berkasImport === null` tidak menolong:
+nilainya tidak pernah jadi null dengan sendirinya.
+
+### hidden(true) membuat action tidak terjangkau alat uji
+
+`konfirmasiImportKaryawan` sengaja `hidden(true)` — di-mount lewat
+`replaceMountedAction()`, tidak pernah diklik. Konsekuensi yang tidak
+pernah diperhitungkan: `callAction()` menolaknya terang-terangan, dan
+`callMountedAction()` menolaknya DIAM-DIAM. Body-nya tidak pernah
+berjalan, tanpa pesan apa pun.
+
+Isi langkah 2 dipisah ke method publik `jalankanImport()`, action-nya
+jadi pemanggil satu baris. Pola yang sama dengan fase 97: logika di satu
+tempat, pembungkus tipis di atasnya.
+
+### Pratinjau kedua modal tidak bisa diuji sama sekali
+
+Dua probe membuktikan harness Livewire tidak merender body modal setelah
+`mountTableBulkAction()`: kontainer `wire:partial="action-modals"` keluar
+kosong di `->html()`, bahkan untuk label statis seperti "Berlaku mulai".
+Jadi `assertSee()` tidak akan menemukan isi modal apa pun.
+
+Akibatnya injection `$livewire` ke closure `Text::make` — yang dipakai
+pratinjau membaca `getSelectedTableRecords()` — tidak tersentuh test mana
+pun. Masuk ke item verifikasi manual di `todo.md`, digabung dengan
+verifikasi panel Generate Jadwal.
+
+### Pola bug ketiga di test-nya sendiri: hijau palsu
+
+Test berkas-hilang LULUS sebelum perbaikan apa pun dibuat. Bukan karena
+ditangani, melainkan karena body-nya tidak pernah berjalan — dan
+satu-satunya assertion-nya `Karyawan::count()` nol, yang benar di kedua
+keadaan.
+
+Yang membongkarnya: assertion ke EFEK SAMPING, bukan cuma ke hasil.
+`berkasImport` harus jadi null setelah ditangani; kalau tetap berisi
+path, berarti tidak ada yang berjalan.
+
+Keluarga yang sama dengan aturan `assertStatus(422)` (fase 26): test
+hijau karena alasan yang salah. Ditambahkan ke QUICK_CONTEXT sebagai pola
+ketiga.
+
+797 test, 2268 assertions.
+
+---
 ## fase 97: ekstrak generator jadwal dari command
 
 Commit `2eb1f8b` (ekstraksi), `3a5d858` (panel).

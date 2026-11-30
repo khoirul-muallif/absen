@@ -79,7 +79,17 @@ baru:
   happy path yang ke-test. Contoh yang sudah benar ditest: Cuti/Dinas
   approved sync ke Absensi & Jadwal, TukarJadwal cek bentrok Cuti/Dinas.
 
-### Dua pola bug di TEST-nya sendiri (sudah kejadian, jangan diulang)
+### Tiga pola bug di TEST-nya sendiri (sudah kejadian, jangan diulang)
+- **Test yang lulus karena kodenya tidak pernah berjalan.** Kalau sebuah
+  test cuma meng-assert "tidak ada yang terjadi" (`count()` nol, tidak
+  ada exception), dia akan hijau baik ketika kasusnya ditangani maupun
+  ketika kode yang diuji tidak pernah dipanggil sama sekali. Tambahkan
+  assertion ke EFEK SAMPING yang membuktikan eksekusi: properti yang
+  berubah, berkas yang terhapus, notifikasi yang terkirim. Ditemukan
+  fase 98: test "berkas hilang saat commit" lulus sebelum perbaikannya
+  ada, karena `hidden(true)` membuat `callMountedAction()` menolak
+  menjalankan body-nya tanpa pesan.
+  
 - **Tanggal hardcode = bom waktu.** Test yang menyentuh aturan sensitif
   waktu (`after_or_equal:today`, perhitungan yang anchor ke `today()`)
   jangan pakai tanggal hardcode mentah — bekukan waktunya dengan

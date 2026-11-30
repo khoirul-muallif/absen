@@ -24,10 +24,9 @@ Karyawan yang tertinggal di langkah 2 atau 3 bisa dilihat lewat filter
 "Belum bisa absen hari ini" di tabel karyawan (fase 91), dan jumlahnya
 ikut muncul di notifikasi setelah import.
 
-Sisa pekerjaan: satu menunggu masukan pihak RS, dua berukuran satu sesi
-sendiri (cuti tahunan, test modal Filament), dua catatan saat deploy, dan
-empat catatan kecil di Lain-lain. Tidak ada lagi yang bisa digarap sambil
-lalu.
+Sisa pekerjaan: satu menunggu masukan pihak RS, satu berukuran satu sesi
+sendiri (cuti tahunan), dua catatan saat deploy, dan empat catatan kecil
+di Lain-lain. Tidak ada lagi yang bisa digarap sambil lalu.
 
 ## Kebutuhan masukan dari pihak RS
 
@@ -97,25 +96,6 @@ lalu.
       Dicatat 10 Nov 2026, ditulis ulang 27 Nov 2026 setelah memeriksa
       source.
 
-- [ ] **Dua modal Filament yang belum pernah diuji** — digabung karena
-      setup-nya sejenis (`livewire()`), jadi lebih murah sekali garap.
-
-      **Bulk action assignment** (fase 83): 16 test sudah mengunci
-      `PerencanaAssignment` (seluruh logika keputusan), tapi bulk
-      action-nya sendiri belum — apakah modal terbuka, apakah pratinjau
-      ikut berubah saat pilihan diganti, apakah
-      `getSelectedTableRecords()` mengembalikan yang dicentang, dan
-      apakah transaksi benar-benar menulis. Butuh
-      `callTableBulkAction()`.
-
-      **Import** (fase 82): aturan validasi sudah dikunci 26 test, dan
-      pembacaan .xlsx sungguhan 5 test (27 Nov). Yang belum: modal dua
-      langkah (unggah → pratinjau → commit), baca-ulang berkas saat
-      commit termasuk kasus berkas sudah hilang, dan pembersihan berkas
-      yatim (`bersihkanBerkasLama`). Fixture .xlsx tinggal dipakai ulang
-      dari `KaryawanImportBerkasTest` (`buatBerkasXlsx()`).
-
-      Dicatat 10 Nov 2026, digabung 27 Nov 2026.
 
 ## Lain-lain
 
@@ -171,6 +151,12 @@ lalu.
       Livewire tidak merender body modal (dua probe, 30 Nov 2026), jadi
       injection `$livewire` ke closure `Text::make` tidak tersentuh test
       mana pun.
+
+      Modal import langkah 1 juga tidak diuji sama sekali: unggah berkas,
+      pratinjau dry-run, dan `replaceMountedAction()` ke langkah 2. Yang
+      sudah dikunci cuma langkah 2 lewat `jalankanImport()` (fase 98).
+      Cek di panel: unggah template terisi, pratinjaunya muncul dengan
+      angka yang benar, dan tombolnya berlabel "Impor N baris".
 
       **Dua test yang sekarang jadi murah**, karena logikanya bisa
       dipanggil tanpa `Artisan::call()`:
