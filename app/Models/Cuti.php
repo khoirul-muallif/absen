@@ -83,26 +83,36 @@ class Cuti extends Model
                 $tahun = $this->tanggal_mulai->year;
                 $semester = $this->jenisCuti->semesterDari($this->tanggal_mulai);
 
-                KuotaCuti::pastikanUntuk(
-                    $this->karyawan_id,
-                    $this->jenis_cuti_id,
-                    $tahun,
-                    $this->jenisCuti->default_kuota,
-                    $semester
-                );
-
+                // pastikanUntuk() DICABUT (30 Nov 2026): dulu ini membuat baris
+                // berkuota default_kuota penuh kalau belum ada, jadi approve
+                // untuk karyawan yang belum berhak tetap lolos — pengecekan di
+                // bawah membandingkan terhadap kuota yang baru saja dibuatnya
+                // sendiri. Admin mengira sistem menolak, padahal menyetujui.
+                //
+                // Baris kuota sekarang lahir dari PemberiKuotaCuti (masa kerja)
+                // atau dibuat admin lewat form. Ketiadaannya = belum berhak.
                 $kuota = $this->karyawan->kuotaCutis()
                     ->where('jenis_cuti_id', $this->jenis_cuti_id)
                     ->where('tahun', $tahun)
                     ->where('semester', $semester)
                     ->lockForUpdate()
-                    ->firstOrFail();
+                    ->first();
+
+                $labelPeriode = $semester > 0 ? " semester {$semester}" : '';
+
+                if ($kuota === null) {
+                    throw new KuotaCutiTidakCukupException(
+                        "{$this->karyawan->nama} belum punya hak {$this->jenisCuti->nama} "
+                        . "tahun {$tahun}{$labelPeriode}. Hak cuti tahunan mulai berlaku setelah "
+                        . 'satu tahun masa kerja. Kalau ini kasus khusus, berikan kuotanya dulu '
+                        . 'lewat menu Kuota Cuti.'
+                    );
+                }
 
                 if ($kuota->terpakai + $this->jumlah_hari > $kuota->kuota) {
                     throw new KuotaCutiTidakCukupException(
-                        "Kuota {$this->jenisCuti->nama} tahun {$tahun}".
-                        ($semester > 0 ? " semester {$semester}" : '')." tidak cukup. ".
-                        "Sisa: {$kuota->sisa} hari, diajukan: {$this->jumlah_hari} hari."
+                        "Kuota {$this->jenisCuti->nama} tahun {$tahun}{$labelPeriode} tidak cukup. "
+                        . "Sisa: {$kuota->sisa} hari, diajukan: {$this->jumlah_hari} hari."
                     );
                 }
 

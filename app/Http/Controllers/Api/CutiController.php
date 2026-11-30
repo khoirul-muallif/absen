@@ -38,9 +38,13 @@ class CutiController extends Controller
                     'semester'       => $semester > 0 ? $semester : null,
                     'potong_kuota'   => $jenis->potong_kuota,
                     'perlu_lampiran' => $jenis->perlu_lampiran,
-                    'kuota'          => $kuota->kuota ?? $jenis->default_kuota,
+                    // Jenis ber-potong_kuota tanpa baris = belum berhak, jadi
+                    // nol. Jenis tanpa potong_kuota tidak pernah dibatasi, jadi
+                    // default_kuota-nya tetap ditampilkan sebagai keterangan.
+                    'belum_berhak'   => $jenis->potong_kuota && $kuota === null,
+                    'kuota'          => $kuota->kuota ?? ($jenis->potong_kuota ? 0 : $jenis->default_kuota),
                     'terpakai'       => $kuota->terpakai ?? 0,
-                    'sisa'           => $kuota?->sisa ?? $jenis->default_kuota,
+                    'sisa'           => $kuota?->sisa ?? ($jenis->potong_kuota ? 0 : $jenis->default_kuota),
                 ]);
             }
         }
@@ -123,27 +127,34 @@ class CutiController extends Controller
             ], 422);
         }
 
-        // Cek sisa kuota kalau jenis ini memotong kuota — perhitungkan juga
-        // pengajuan lain yang masih pending (belum di-approve, belum menyentuh
-        // KuotaCuti.terpakai) supaya tidak overcommit sebelum sempat di-approve.
+        // KEPUTUSAN RS (27 Nov 2026) + pencabutan fallback (30 Nov 2026):
+        // kuota cuti berbasis masa kerja, diberikan PemberiKuotaCuti per
+        // periode. Ketiadaan baris sekarang berarti BELUM BERHAK, bukan
+        // "tidak ada dasar untuk menolak" (kebijakan fase 22 yang dicabut
+        // di sini). Bedanya jadi dua pesan berbeda ke karyawan.
         //
-        // KEPUTUSAN SADAR (beda dari Filament): kalau row KuotaCuti belum ada,
-        // API tetap memberi batas = default_kuota jenis cuti, sementara admin
-        // di Filament tidak dibatasi sama sekali. Alasannya karyawan bersifat
-        // self-service dan butuh batas waras; admin dianggap sengaja kalau
-        // meng-approve tanpa kuota. Pola asimetri API-ketat/Filament-longgar
-        // ini sama seperti kebijakan tanggal lewat di fase 23.
-        //
-        // KETERBATASAN YANG DIKETAHUI: selama row KuotaCuti belum ada,
-        // afterApprove() tidak pernah menaikkan `terpakai`, jadi batas
-        // default_kuota ini hanya berlaku terhadap pengajuan yang masih
-        // pending — bukan terhadap cuti yang sudah terpakai sepanjang tahun.
-        // Lihat todo.md (digabung ke pertimbangan KuotaCuti semesteran).
+        // Pencabutan ini hanya mengenai jenis cuti ber-potong_kuota, dan
+        // saat ini cuma Cuti Tahunan. Sakit/melahirkan/menikah tidak
+        // pernah masuk cabang ini. Kalau nanti ada jenis lain dibuat
+        // potong_kuota = true, dia ikut mewarisi syarat masa kerja tanpa
+        // ada yang memutuskan — pertimbangkan kolom penanda saat itu.
         if ($jenisCuti->potong_kuota) {
             $semester = $jenisCuti->semesterDari($tanggalMulai);
+            $labelPeriode = $semester > 0
+                ? "semester {$semester} tahun {$tanggalMulai->year}"
+                : "tahun {$tanggalMulai->year}";
 
-            $sisaTercatat = KuotaCuti::sisaUntuk($karyawan->id, $jenisCuti->id, $tanggalMulai->year, $semester)
-                ?? $jenisCuti->default_kuota;
+            $sisaTercatat = KuotaCuti::sisaUntuk($karyawan->id, $jenisCuti->id, $tanggalMulai->year, $semester);
+
+            if ($sisaTercatat === null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Anda belum punya hak {$jenisCuti->nama} untuk {$labelPeriode}. "
+                        . 'Hak cuti tahunan mulai berlaku setelah satu tahun masa kerja. '
+                        . 'Kalau Anda merasa seharusnya sudah berhak, hubungi admin.',
+                    'data'    => ['sisa_kuota' => 0, 'belum_berhak' => true],
+                ], 422);
+            }
 
             $hariPendingLain = Cuti::hariPendingUntuk(
                 $karyawan->id,
@@ -156,8 +167,6 @@ class CutiController extends Controller
             $sisaKuota = $sisaTercatat - $hariPendingLain;
 
             if ($jumlahHari > $sisaKuota) {
-                $labelPeriode = $semester > 0 ? "semester {$semester} tahun {$tanggalMulai->year}" : "tahun {$tanggalMulai->year}";
-
                 return response()->json([
                     'success' => false,
                     'message' => "Sisa kuota {$jenisCuti->nama} Anda {$labelPeriode} tinggal {$sisaKuota} hari (memperhitungkan pengajuan pending lain), tidak cukup untuk {$jumlahHari} hari yang diajukan.",

@@ -32,6 +32,19 @@ beforeEach(function () {
         'perlu_lampiran' => true,
         'is_active' => true,
     ]);
+    // Jenis ini semesteran, jadi barisnya per semester — bukan satu baris
+    // bersemester 0. Wajib ada sejak fallback dicabut (30 Nov 2026).
+    foreach ([1, 2] as $semester) {
+        KuotaCuti::create([
+            'karyawan_id'   => $this->karyawan->id,
+            'jenis_cuti_id' => $this->jenisCutiTahunan->id,
+            'tahun'         => 2026,
+            'semester'      => $semester,
+            'kuota'         => 6,
+            'terpakai'      => 0,
+        ]);
+    }
+
 });
 
 it('menolak pengajuan cuti tahunan yang melintasi pergantian semester', function () {
@@ -58,14 +71,9 @@ it('mengizinkan pengajuan cuti tahunan yang masih dalam satu semester', function
 });
 
 it('menolak pengajuan yang melebihi sisa kuota semester tertentu, bukan kuota tahun penuh', function () {
-    KuotaCuti::create([
-        'karyawan_id'   => $this->karyawan->id,
-        'jenis_cuti_id' => $this->jenisCutiTahunan->id,
-        'tahun'         => 2026,
-        'semester'      => 2,
-        'kuota'         => 6,
-        'terpakai'      => 5,
-    ]);
+    KuotaCuti::where('karyawan_id', $this->karyawan->id)
+        ->where('semester', 2)
+        ->update(['terpakai' => 5]);
 
     $response = $this->postJson('/api/cuti', [
         'jenis_cuti_id'   => $this->jenisCutiTahunan->id,

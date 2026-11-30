@@ -26,24 +26,63 @@ beforeEach(function () {
         'perlu_lampiran' => false,
         'is_active' => true,
     ]);
-});
 
-test('bisa melihat sisa kuota tanpa row KuotaCuti (fallback ke default_kuota)', function () {
-    $response = $this->getJson('/api/cuti/kuota?tahun=2026');
-
-    $response->assertStatus(200);
-    $record = collect($response->json('data.records'))->firstWhere('jenis_cuti_id', $this->jenisCuti->id);
-    expect($record['sisa'])->toBe(12);
-});
-
-test('sisa kuota mencerminkan KuotaCuti yang sudah ada', function () {
     KuotaCuti::factory()->create([
         'karyawan_id' => $this->karyawan->id,
         'jenis_cuti_id' => $this->jenisCuti->id,
         'tahun' => 2026,
+        'semester' => 0,
         'kuota' => 12,
-        'terpakai' => 5,
+        'terpakai' => 0,
     ]);
+});
+
+test('sisa kuota mengikuti baris KuotaCuti yang ada', function () {
+    $response = $this->getJson('/api/cuti/kuota?tahun=2026');
+
+    $response->assertStatus(200);
+    $record = collect($response->json('data.records'))->firstWhere('jenis_cuti_id', $this->jenisCuti->id);
+
+    expect($record['sisa'])->toBe(12)
+        ->and($record['belum_berhak'])->toBeFalse();
+});
+
+test('jenis ber-potong_kuota tanpa baris KuotaCuti berarti BELUM BERHAK, bukan kuota penuh', function () {
+    // Fallback ?? default_kuota dicabut 30 Nov 2026: ketiadaan baris dulu
+    // berarti "tidak ada dasar untuk menolak" (fase 22), sekarang berarti
+    // belum satu tahun masa kerja.
+    KuotaCuti::where('karyawan_id', $this->karyawan->id)->delete();
+
+    $response = $this->getJson('/api/cuti/kuota?tahun=2026');
+
+    $record = collect($response->json('data.records'))->firstWhere('jenis_cuti_id', $this->jenisCuti->id);
+
+    expect($record['sisa'])->toBe(0)
+        ->and($record['belum_berhak'])->toBeTrue();
+});
+
+test('jenis cuti tanpa potong_kuota tetap menampilkan default_kuota, bukan nol', function () {
+    $sakit = \App\Models\JenisCuti::factory()->create([
+        'nama' => 'Cuti Sakit',
+        'potong_kuota' => false,
+        'default_kuota' => 14,
+        'is_active' => true,
+    ]);
+
+    // Pencabutan fallback hanya mengenai jenis ber-potong_kuota. Sakit dan
+    // melahirkan tidak menunggu masa kerja (keputusan RS 27 Nov 2026).
+    $response = $this->getJson('/api/cuti/kuota?tahun=2026');
+
+    $record = collect($response->json('data.records'))->firstWhere('jenis_cuti_id', $sakit->id);
+
+    expect($record['sisa'])->toBe(14)
+        ->and($record['belum_berhak'])->toBeFalse();
+});
+
+test('sisa kuota mencerminkan KuotaCuti yang sudah ada', function () {
+    KuotaCuti::where('karyawan_id', $this->karyawan->id)
+        ->where('jenis_cuti_id', $this->jenisCuti->id)
+        ->update(['terpakai' => 5]);   // dan 10 di test satunya
 
     $response = $this->getJson('/api/cuti/kuota?tahun=2026');
 
@@ -66,13 +105,9 @@ test('bisa mengajukan cuti dengan jumlah_hari dihitung otomatis', function () {
 });
 
 test('menolak pengajuan kalau melebihi sisa kuota', function () {
-    KuotaCuti::factory()->create([
-        'karyawan_id' => $this->karyawan->id,
-        'jenis_cuti_id' => $this->jenisCuti->id,
-        'tahun' => 2026,
-        'kuota' => 12,
-        'terpakai' => 10,
-    ]);
+    KuotaCuti::where('karyawan_id', $this->karyawan->id)
+        ->where('jenis_cuti_id', $this->jenisCuti->id)
+        ->update(['terpakai' => 10]);  // dan 10 di test satunya
 
     $response = $this->postJson('/api/cuti', [
         'jenis_cuti_id'   => $this->jenisCuti->id,

@@ -35,28 +35,47 @@ function buatCutiPending(Karyawan $karyawan, JenisCuti $jenis, string $mulai, st
     ]);
 }
 
-it('approve tanpa row membuat row dengan terpakai sama dengan jumlah hari', function () {
+it('approve tanpa row DITOLAK — ketiadaan baris berarti belum berhak', function () {
+    // Judul lama: "approve tanpa row membuat row dengan terpakai sama dengan
+    // jumlah hari". Itu kebijakan fase 22 ("tidak ada dasar untuk menolak"),
+    // dicabut 30 Nov 2026: pastikanUntuk() membuat baris berkuota penuh, lalu
+    // pengecekan membandingkan terhadap kuota yang baru dibuatnya sendiri.
     $cuti = buatCutiPending($this->karyawan, $this->jenis, '2026-10-12', '2026-10-14', 3);
 
-    $cuti->approve($this->admin);
+    expect(fn () => $cuti->approve($this->admin))
+        ->toThrow(KuotaCutiTidakCukupException::class);
 
-    $kuota = KuotaCuti::untuk($this->karyawan->id, $this->jenis->id, 2026);
-    expect($kuota)->not->toBeNull()
-        ->and($kuota->kuota)->toBe(12)
-        ->and($kuota->terpakai)->toBe(3);
+    expect(KuotaCuti::count())->toBe(0)
+        ->and($cuti->fresh()->status)->toBe('pending');
 });
 
 it('approve yang melewati default_kuota ditolak dan status tetap pending', function () {
+        KuotaCuti::create([
+        'karyawan_id' => $this->karyawan->id,
+        'jenis_cuti_id' => $this->jenis->id,
+        'tahun' => 2026,
+        'semester' => 0,
+        'kuota' => 12,
+        'terpakai' => 0,
+    ]);
     $cuti = buatCutiPending($this->karyawan, $this->jenis, '2026-10-12', '2026-10-24', 13);
 
     expect(fn () => $cuti->approve($this->admin))
         ->toThrow(KuotaCutiTidakCukupException::class);
 
     expect($cuti->fresh()->status)->toBe('pending')
-        ->and(KuotaCuti::count())->toBe(0); // row ikut di-rollback
+        ->and(KuotaCuti::untuk($this->karyawan->id, $this->jenis->id, 2026)->terpakai)->toBe(0);
 });
 
 it('approve berurutan tidak bisa melewati kuota total', function () {
+    KuotaCuti::create([
+        'karyawan_id' => $this->karyawan->id,
+        'jenis_cuti_id' => $this->jenis->id,
+        'tahun' => 2026,
+        'semester' => 0,
+        'kuota' => 12,
+        'terpakai' => 0,
+    ]);
     $pertama = buatCutiPending($this->karyawan, $this->jenis, '2026-10-12', '2026-10-23', 12);
     $pertama->approve($this->admin);
 

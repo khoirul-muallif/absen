@@ -19,6 +19,16 @@ beforeEach(function () {
         'perlu_lampiran' => false,
         'is_active' => true,
     ]);
+        foreach ([1, 2] as $semester) {
+        KuotaCuti::create([
+            'karyawan_id'   => $this->karyawan->id,
+            'jenis_cuti_id' => $this->jenisCutiTahunan->id,
+            'tahun'         => 2026,
+            'semester'      => $semester,
+            'kuota'         => 6,
+            'terpakai'      => 0,
+        ]);
+    }
 
     $this->jenisCutiSakit = JenisCuti::factory()->create([
         'nama' => 'Cuti Sakit Test',
@@ -30,7 +40,7 @@ beforeEach(function () {
     ]);
 });
 
-it('approve cuti tahunan di semester 1 membuat row KuotaCuti dengan semester=1', function () {
+it('approve cuti tahunan di semester 1 memotong row semester 1', function () {
     $cuti = Cuti::factory()->create([
         'karyawan_id' => $this->karyawan->id,
         'jenis_cuti_id' => $this->jenisCutiTahunan->id,
@@ -53,16 +63,12 @@ it('approve cuti tahunan di semester 1 membuat row KuotaCuti dengan semester=1',
         ->and($kuota->terpakai)->toBe(3);
 });
 
-it('approve cuti tahunan di semester 2 membuat row TERPISAH dari semester 1', function () {
+it('approve di semester 2 memakai row TERPISAH, saldo semester 1 tidak nyambung', function () {
     // Semester 1 sudah terpakai habis
-    KuotaCuti::create([
-        'karyawan_id' => $this->karyawan->id,
-        'jenis_cuti_id' => $this->jenisCutiTahunan->id,
-        'tahun' => 2026,
-        'semester' => 1,
-        'kuota' => 6,
-        'terpakai' => 6,
-    ]);
+    KuotaCuti::where('karyawan_id', $this->karyawan->id)
+        ->where('jenis_cuti_id', $this->jenisCutiTahunan->id)
+        ->where('semester', 1)
+        ->update(['terpakai' => 6]);
 
     $cuti = Cuti::factory()->create([
         'karyawan_id' => $this->karyawan->id,

@@ -4,6 +4,7 @@ use App\Models\Absensi;
 use App\Models\Cuti;
 use App\Models\Instansi;
 use App\Models\Jadwal;
+use App\Models\JenisCuti;
 use App\Models\Karyawan;
 use App\Models\KaryawanShift;
 use App\Models\QrInstansi;
@@ -972,6 +973,7 @@ it('sinkronisasi cuti approved membuat baris absensi tanpa shift', function () {
 
     $cuti = Cuti::factory()->create([
         'karyawan_id'     => $karyawan->id,
+        'jenis_cuti_id'   => JenisCuti::factory()->tanpaPotongKuota()->create()->id,
         'tanggal_mulai'   => '2026-11-05',
         'tanggal_selesai' => '2026-11-05',
         'status'          => 'pending',
@@ -1001,8 +1003,9 @@ it('cuti approved mengosongkan shift_id baris absensi yang sudah ada', function 
         'status'      => 'tepat_waktu',
     ]);
 
-    Cuti::factory()->create([
+    $cuti = Cuti::factory()->create([
         'karyawan_id'     => $karyawan->id,
+        'jenis_cuti_id'   => JenisCuti::factory()->tanpaPotongKuota()->create()->id,
         'tanggal_mulai'   => '2026-11-05',
         'tanggal_selesai' => '2026-11-05',
         'status'          => 'pending',

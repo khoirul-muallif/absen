@@ -19,6 +19,16 @@ beforeEach(function () {
 
 it('approve mensinkronkan absensi untuk setiap tanggal dalam rentang cuti', function () {
     $jenisCuti = JenisCuti::factory()->create();
+    // Baris kuota wajib ada sejak fallback pastikanUntuk() dicabut
+    // (30 Nov 2026): ketiadaannya sekarang berarti belum berhak.
+    KuotaCuti::factory()->create([
+        'karyawan_id' => $this->karyawan->id,
+        'jenis_cuti_id' => $jenisCuti->id,
+        'tahun' => 2026,
+        'semester' => 0,
+        'kuota' => 12,
+        'terpakai' => 0,
+    ]);
     $cuti = Cuti::factory()->create([
         'karyawan_id' => $this->karyawan->id,
         'jenis_cuti_id' => $jenisCuti->id,
@@ -40,6 +50,16 @@ it('approve mensinkronkan absensi untuk setiap tanggal dalam rentang cuti', func
 it('menimpa absensi yang sudah punya waktu_masuk asli', function () {
     $shift = Shift::factory()->for($this->instansi)->create();
     $jenisCuti = JenisCuti::factory()->create();
+    // Baris kuota wajib ada sejak fallback pastikanUntuk() dicabut
+    // (30 Nov 2026): ketiadaannya sekarang berarti belum berhak.
+    KuotaCuti::factory()->create([
+        'karyawan_id' => $this->karyawan->id,
+        'jenis_cuti_id' => $jenisCuti->id,
+        'tahun' => 2026,
+        'semester' => 0,
+        'kuota' => 12,
+        'terpakai' => 0,
+    ]);
 
     // Karyawan sempat absen fisik sebelum cuti-nya di-approve admin
     Absensi::factory()->create([
@@ -77,6 +97,16 @@ it('menimpa absensi yang sudah punya waktu_masuk asli', function () {
 
 it('menimpa absensi existing yang belum ada waktu_masuk', function () {
     $jenisCuti = JenisCuti::factory()->create();
+    // Baris kuota wajib ada sejak fallback pastikanUntuk() dicabut
+    // (30 Nov 2026): ketiadaannya sekarang berarti belum berhak.
+    KuotaCuti::factory()->create([
+        'karyawan_id' => $this->karyawan->id,
+        'jenis_cuti_id' => $jenisCuti->id,
+        'tahun' => 2026,
+        'semester' => 0,
+        'kuota' => 12,
+        'terpakai' => 0,
+    ]);
 
     // Row Absensi sudah ada (mis. dibuat command rekap-harian sebagai alpha)
     // tapi belum ada waktu_masuk - harus tetap ditimpa jadi cuti
@@ -159,9 +189,7 @@ it('tidak memotong kuota jika jenis_cuti potong_kuota false', function () {
     expect($kuota->terpakai)->toBe(2); // tidak berubah
 });
 
-it('approve tanpa row KuotaCuti membuat row dan memotong terpakai', function () {
-    // Sengaja TIDAK bikin KuotaCuti sama sekali - increment() pada query
-    // kosong tidak akan menimpa row apapun, tapi juga tidak boleh throw.
+it('approve tanpa row KuotaCuti ditolak — ketiadaan baris berarti belum berhak', function () {
     $jenisCuti = JenisCuti::factory()->create(['potong_kuota' => true]);
 
     $cuti = Cuti::factory()->create([
@@ -170,17 +198,32 @@ it('approve tanpa row KuotaCuti membuat row dan memotong terpakai', function () 
         'tanggal_mulai' => '2026-08-01',
         'tanggal_selesai' => '2026-08-01',
         'jumlah_hari' => 1,
+        'status' => 'pending',
     ]);
 
-    expect(fn () => $cuti->approve($this->admin))->not->toThrow(\Throwable::class);
+    // Dulu approve LOLOS di sini: pastikanUntuk() membuat baris berkuota
+    // default_kuota penuh, lalu pengecekan membandingkan terhadap kuota
+    // yang baru dibuatnya sendiri. Admin mengira sistem menolak, padahal
+    // menyetujui. Dicabut 30 Nov 2026.
+    expect(fn () => $cuti->approve($this->admin))
+        ->toThrow(\App\Exceptions\KuotaCutiTidakCukupException::class);
 
-    $kuota = KuotaCuti::where('karyawan_id', $this->karyawan->id)->first();
-    expect(KuotaCuti::count())->toBe(1)
-        ->and($kuota->terpakai)->toBe(1);
+    expect(KuotaCuti::count())->toBe(0)
+        ->and($cuti->fresh()->status)->toBe('pending');
 });
 
 it('approve mensinkronkan jadwal jadi jenis cuti untuk setiap tanggal dalam rentang', function () {
     $jenisCuti = JenisCuti::factory()->create();
+    // Baris kuota wajib ada sejak fallback pastikanUntuk() dicabut
+    // (30 Nov 2026): ketiadaannya sekarang berarti belum berhak.
+    KuotaCuti::factory()->create([
+        'karyawan_id' => $this->karyawan->id,
+        'jenis_cuti_id' => $jenisCuti->id,
+        'tahun' => 2026,
+        'semester' => 0,
+        'kuota' => 12,
+        'terpakai' => 0,
+    ]);
     $cuti = Cuti::factory()->create([
         'karyawan_id' => $this->karyawan->id,
         'jenis_cuti_id' => $jenisCuti->id,
@@ -203,6 +246,16 @@ it('approve mensinkronkan jadwal jadi jenis cuti untuk setiap tanggal dalam rent
 it('menimpa jadwal manual yang sudah ada sebelum cuti disetujui', function () {
     $shift = Shift::factory()->for($this->instansi)->create();
     $jenisCuti = JenisCuti::factory()->create();
+    // Baris kuota wajib ada sejak fallback pastikanUntuk() dicabut
+    // (30 Nov 2026): ketiadaannya sekarang berarti belum berhak.
+    KuotaCuti::factory()->create([
+        'karyawan_id' => $this->karyawan->id,
+        'jenis_cuti_id' => $jenisCuti->id,
+        'tahun' => 2026,
+        'semester' => 0,
+        'kuota' => 12,
+        'terpakai' => 0,
+    ]);
 
     // Admin sudah input jadwal manual duluan sebelum tau karyawan mau cuti
     Jadwal::factory()->create([
@@ -233,6 +286,16 @@ it('menimpa jadwal manual yang sudah ada sebelum cuti disetujui', function () {
 
 it('membuat jadwal baru kalau belum ada jadwal sama sekali untuk tanggal cuti', function () {
     $jenisCuti = JenisCuti::factory()->create();
+    // Baris kuota wajib ada sejak fallback pastikanUntuk() dicabut
+    // (30 Nov 2026): ketiadaannya sekarang berarti belum berhak.
+    KuotaCuti::factory()->create([
+        'karyawan_id' => $this->karyawan->id,
+        'jenis_cuti_id' => $jenisCuti->id,
+        'tahun' => 2026,
+        'semester' => 0,
+        'kuota' => 12,
+        'terpakai' => 0,
+    ]);
 
     expect(Jadwal::where('karyawan_id', $this->karyawan->id)->count())->toBe(0);
 
@@ -468,6 +531,14 @@ it('DOKUMENTASI: Cuti approved tetap memotong kuota & menimpa Jadwal libur rotas
     ]);
 
     $jenisCuti = JenisCuti::factory()->create(['potong_kuota' => true, 'default_kuota' => 12]);
+    KuotaCuti::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'jenis_cuti_id' => $jenisCuti->id,
+        'tahun' => 2026,
+        'semester' => 0,
+        'kuota' => 12,
+        'terpakai' => 0,
+    ]);
     $cuti = Cuti::create([
         'karyawan_id' => $karyawan->id,
         'jenis_cuti_id' => $jenisCuti->id,
