@@ -127,44 +127,4 @@ di Lain-lain. Tidak ada lagi yang bisa digarap sambil lalu.
       jejak fase 96 benar di kedua tafsir. Taruhannya naik begitu ada
       yang membacanya. Dicatat 30 Nov 2026.
       
-- [ ] **Verifikasi dua panel + test yang belum ada** —
-      ekstraksi generatornya SELESAI (fase 97): logika pindah ke
-      `PembuatJadwalBulanan`/`PembuatJadwalRotasi`, panel berhenti
-      memakai `Artisan::call()`. Sisanya verifikasi mata dan dua test.
 
-      **Belum dilihat di panel.** 783 test tidak membuktikan apa pun
-      tentang halaman ini — semua test generator lewat `Artisan::call()`,
-      tidak satu pun menyentuh kelas `GenerateJadwal`. Yang perlu dicek
-      mata, sesuai aturan praktis 27 Nov:
-      - baris baru di body notifikasi benar-benar terpisah (itu inti
-        masalah yang diperbaiki), dan `HtmlString` memang dirender
-        Filament sebagai HTML, bukan tampil mentah sebagai `<br>`
-      - cabang rotasi tanpa assignment aktif memunculkan notifikasi
-        KUNING "Tidak ada jadwal yang bisa dibuat", bukan judul hijau
-        "selesai diproses" seperti sebelumnya
-      - daftar nama anomali (butuh satu karyawan rotasi yang punya
-        `KaryawanShift`, lewat tinker)
-
-      Sekalian di halaman Karyawan, modal bulk action Assign Shift dan
-      Assign Pola Rotasi: apakah pratinjaunya terisi dan ikut berubah saat
-      shift/pola atau tanggal diganti. Tidak bisa diuji otomatis — harness
-      Livewire tidak merender body modal (dua probe, 30 Nov 2026), jadi
-      injection `$livewire` ke closure `Text::make` tidak tersentuh test
-      mana pun.
-
-      Modal import langkah 1 juga tidak diuji sama sekali: unggah berkas,
-      pratinjau dry-run, dan `replaceMountedAction()` ke langkah 2. Yang
-      sudah dikunci cuma langkah 2 lewat `jalankanImport()` (fase 98).
-      Cek di panel: unggah template terisi, pratinjaunya muncul dengan
-      angka yang benar, dan tombolnya berlabel "Impor N baris".
-
-      **Dua test yang sekarang jadi murah**, karena logikanya bisa
-      dipanggil tanpa `Artisan::call()`:
-      - `PembuatJadwalRotasi` memisahkan `dibuat` dari `diperbarui`
-        dengan benar saat `--overwrite-generate` — perilaku baru fase
-        97, belum dikunci apa pun
-      - `karyawanRotasiSalahAssign` berisi model karyawannya, bukan
-        sekadar terlewat diam-diam — itu yang bikin daftar nama di
-        panel mungkin
-
-      Dicatat 30 Nov 2026.

@@ -139,3 +139,57 @@ test('dua karyawan staggered di pola sama dapat shift berbeda di tanggal sama', 
 
     expect($shiftA)->not->toBe($shiftB);
 });
+
+
+test('dibuat dan diperbarui dihitung terpisah saat --overwrite-generate', function () {
+    $instansi = Instansi::factory()->create();
+    $shiftLama = Shift::factory()->create(['instansi_id' => $instansi->id]);
+    $shiftBaru = Shift::factory()->create(['instansi_id' => $instansi->id]);
+    $pola = PolaRotasi::factory()->create([
+        'instansi_id' => $instansi->id,
+        'langkah' => [['shift_id' => $shiftBaru->id, 'libur' => false]],
+    ]);
+    $karyawan = Karyawan::factory()->rotasi()->create(['instansi_id' => $instansi->id]);
+    KaryawanPolaRotasi::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'pola_rotasi_id' => $pola->id,
+        'tanggal_mulai' => Carbon::create(2026, 8, 1),
+    ]);
+
+    // Dua baris generate yang sudah ada -> diperbarui, 29 sisanya -> dibuat.
+    Jadwal::create(['karyawan_id' => $karyawan->id, 'tanggal' => '2026-08-10', 'shift_id' => $shiftLama->id, 'jenis' => 'piket', 'sumber' => 'generate']);
+    Jadwal::create(['karyawan_id' => $karyawan->id, 'tanggal' => '2026-08-11', 'shift_id' => $shiftLama->id, 'jenis' => 'piket', 'sumber' => 'generate']);
+
+    $hasil = \App\Support\PembuatJadwalRotasi::untuk(
+        Carbon::create(2026, 8, 1), overwriteGenerate: true,
+    );
+
+    // Satu angka gabungan tidak bisa membedakan 31 baris baru dari 31 baris
+    // yang ditimpa — beda arti besar untuk admin yang membacanya (fase 97).
+    expect($hasil->get('dibuat'))->toBe(29)
+        ->and($hasil->get('diperbarui'))->toBe(2)
+        ->and($hasil->get('dilewati'))->toBe(0);
+});
+
+test('tanpa --overwrite-generate baris lama dilewati, bukan diperbarui', function () {
+    $instansi = Instansi::factory()->create();
+    $shift = Shift::factory()->create(['instansi_id' => $instansi->id]);
+    $pola = PolaRotasi::factory()->create([
+        'instansi_id' => $instansi->id,
+        'langkah' => [['shift_id' => $shift->id, 'libur' => false]],
+    ]);
+    $karyawan = Karyawan::factory()->rotasi()->create(['instansi_id' => $instansi->id]);
+    KaryawanPolaRotasi::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'pola_rotasi_id' => $pola->id,
+        'tanggal_mulai' => Carbon::create(2026, 8, 1),
+    ]);
+
+    Jadwal::create(['karyawan_id' => $karyawan->id, 'tanggal' => '2026-08-10', 'shift_id' => $shift->id, 'jenis' => 'piket', 'sumber' => 'generate']);
+
+    $hasil = \App\Support\PembuatJadwalRotasi::untuk(Carbon::create(2026, 8, 1));
+
+    expect($hasil->get('dibuat'))->toBe(30)
+        ->and($hasil->get('diperbarui'))->toBe(0)
+        ->and($hasil->get('dilewati'))->toBe(1);
+});

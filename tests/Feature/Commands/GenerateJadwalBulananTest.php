@@ -160,3 +160,25 @@ test('karyawan tipe rotasi yang salah punya KaryawanShift dilewati (guard pengam
 
     expect(Jadwal::where('karyawan_id', $karyawan->id)->exists())->toBeFalse();
 });
+
+test('karyawan rotasi yang salah punya KaryawanShift dikumpulkan sebagai model, bukan cuma dilewati', function () {
+    $shift = Shift::factory()->create(['instansi_id' => $this->instansi->id, 'hari_kerja' => []]);
+    $karyawan = Karyawan::factory()->rotasi()->create([
+        'instansi_id' => $this->instansi->id,
+        'nama' => 'Si Rotasi Salah Assign',
+    ]);
+    KaryawanShift::factory()->openEnded()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $shift->id,
+        'tanggal_berlaku' => '2026-07-01',
+    ]);
+
+    $hasil = \App\Support\PembuatJadwalBulanan::untuk(\Carbon\Carbon::create(2026, 8, 1));
+
+    // Model, bukan string peringatan — itu yang membuat panel bisa
+    // menampilkannya sebagai daftar nama yang bisa ditindaklanjuti (fase 97).
+    expect($hasil->karyawanRotasiSalahAssign)->toHaveCount(1)
+        ->and($hasil->karyawanRotasiSalahAssign[0]->nama)->toBe('Si Rotasi Salah Assign')
+        ->and($hasil->adaAnomali())->toBeTrue()
+        ->and(Jadwal::where('karyawan_id', $karyawan->id)->exists())->toBeFalse();
+});
