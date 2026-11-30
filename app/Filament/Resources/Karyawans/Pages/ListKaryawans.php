@@ -148,9 +148,14 @@ class ListKaryawans extends ListRecords
     {
         return Action::make('konfirmasiImportKaryawan')
             // Tidak pernah ditekan langsung — di-mount oleh actionImport()
-            // lewat replaceMountedAction(). Terdaftar di getHeaderActions()
-            // hanya supaya Filament mengenalinya saat di-mount.
-            ->hidden(true)
+            // lewat replaceMountedAction(). hidden() di sini TIDAK boleh
+            // konstan true: Filament menolak merender modal milik action
+            // tersembunyi, jadi replaceMountedAction() berhasil tapi
+            // modalnya tidak pernah muncul — gagal diam-diam, tanpa error
+            // di log (ditemukan 30 Nov 2026 dengan membuka panelnya).
+            // Diikat ke berkasImport: null saat halaman dimuat biasa (tidak
+            // muncul di header), terisi persis saat langkah 1 selesai.
+            ->hidden(fn (): bool => $this->berkasImport === null)
             ->modalHeading('Pratinjau import karyawan')
             ->modalWidth(Width::FourExtraLarge)
             ->modalSubmitActionLabel(fn (): string => $this->labelTombolImport())
