@@ -147,10 +147,10 @@ lalu.
       jejak fase 96 benar di kedua tafsir. Taruhannya naik begitu ada
       yang membacanya. Dicatat 30 Nov 2026.
       
-- [ ] **Verifikasi panel Generate Jadwal + dua test yang belum ada** —
+- [ ] **Verifikasi dua panel + test yang belum ada** —
       ekstraksi generatornya SELESAI (fase 97): logika pindah ke
       `PembuatJadwalBulanan`/`PembuatJadwalRotasi`, panel berhenti
-      memakai `Artisan::call()`. Yang belum cuma dua hal kecil.
+      memakai `Artisan::call()`. Sisanya verifikasi mata dan dua test.
 
       **Belum dilihat di panel.** 783 test tidak membuktikan apa pun
       tentang halaman ini — semua test generator lewat `Artisan::call()`,
@@ -164,6 +164,13 @@ lalu.
         "selesai diproses" seperti sebelumnya
       - daftar nama anomali (butuh satu karyawan rotasi yang punya
         `KaryawanShift`, lewat tinker)
+
+      Sekalian di halaman Karyawan, modal bulk action Assign Shift dan
+      Assign Pola Rotasi: apakah pratinjaunya terisi dan ikut berubah saat
+      shift/pola atau tanggal diganti. Tidak bisa diuji otomatis — harness
+      Livewire tidak merender body modal (dua probe, 30 Nov 2026), jadi
+      injection `$livewire` ke closure `Text::make` tidak tersentuh test
+      mana pun.
 
       **Dua test yang sekarang jadi murah**, karena logikanya bisa
       dipanggil tanpa `Artisan::call()`:
