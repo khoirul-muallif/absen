@@ -237,7 +237,6 @@ DROP TABLE IF EXISTS `jenis_cutis`;
 CREATE TABLE `jenis_cutis` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `nama` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `is_tahunan` tinyint(1) NOT NULL DEFAULT '1',
   `default_kuota` int unsigned NOT NULL DEFAULT '12',
   `periode_kuota` enum('tahunan','semesteran') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'tahunan',
   `perlu_lampiran` tinyint(1) NOT NULL DEFAULT '0',
@@ -631,3 +630,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (42,'2026_11_23_125
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (43,'2026_11_24_083017_pisah_jam_kembali_rencana_dan_aktual_di_izins',8);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (44,'2026_11_26_080233_tambah_harus_ganti_password_di_karyawans',9);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (45,'2026_11_27_133433_add_libur_nasional_to_jadwals_table',10);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (46,'2026_11_30_132105_drop_is_tahunan_from_jenis_cutis_table',11);

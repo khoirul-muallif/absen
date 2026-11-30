@@ -40,7 +40,7 @@
 
 ## Cuti/Izin/Lembur/Dinas (approval: pending/approved/rejected, approved_by → users)
 
-**jenis_cutis** — nama, is_tahunan, default_kuota (default 12), **periode_kuota (tahunan/semesteran, default tahunan)**, perlu_lampiran, potong_kuota, is_active
+**jenis_cutis** — nama, default_kuota (default 12), **periode_kuota (tahunan/semesteran, default tahunan)**, perlu_lampiran, potong_kuota, is_active
 
 **kuota_cutis** — karyawan_id, jenis_cuti_id, tahun, **semester (tinyint, default 0 = bukan semesteran)**, kuota, terpakai (default 0). Unique(karyawan_id, jenis_cuti_id, tahun, **semester**)
 

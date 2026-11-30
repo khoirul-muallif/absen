@@ -10,7 +10,6 @@ class JenisCutiFactory extends Factory
     {
         return [
             'nama' => 'Cuti Tahunan',
-            'is_tahunan' => true,
             'default_kuota' => 12,
             'perlu_lampiran' => false,
             'potong_kuota' => true,

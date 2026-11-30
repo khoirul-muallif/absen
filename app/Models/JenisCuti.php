@@ -11,11 +11,10 @@ class JenisCuti extends Model
     use  HasFactory;
 
     protected $fillable = [
-        'nama', 'is_tahunan', 'default_kuota', 'perlu_lampiran', 'potong_kuota', 'is_active', 'periode_kuota',
+        'nama', 'default_kuota', 'perlu_lampiran', 'potong_kuota', 'is_active', 'periode_kuota',
     ];
 
     protected $casts = [
-        'is_tahunan' => 'boolean',
         'perlu_lampiran' => 'boolean',
         'potong_kuota' => 'boolean',
         'is_active' => 'boolean',
@@ -31,11 +30,9 @@ class JenisCuti extends Model
         return $this->hasMany(KuotaCuti::class);
     }
 
-    // consts
+
     public const PERIODE_TAHUNAN = 'tahunan';
     public const PERIODE_SEMESTERAN = 'semesteran';
-
-    // tambahkan 'periode_kuota' ke $fillable
 
     /**
      * Semester (1 atau 2) untuk tanggal tertentu, KALAU jenis cuti ini

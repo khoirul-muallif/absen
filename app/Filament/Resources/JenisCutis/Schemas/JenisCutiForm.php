@@ -5,6 +5,8 @@ namespace App\Filament\Resources\JenisCutis\Schemas;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Schema;
+use App\Models\JenisCuti;
+use Filament\Forms\Components\Select;
 
 class JenisCutiForm
 {
@@ -21,10 +23,23 @@ class JenisCutiForm
                     ->required()
                     ->numeric()
                     ->default(12)
-                    ->helperText('Jumlah hari kuota yang otomatis diberikan ke karyawan baru'),
-                Toggle::make('is_tahunan')
-                    ->label('Kuota tahunan')
-                    ->helperText('Aktif jika kuota di-reset tiap tahun (misal Cuti Tahunan)')
+                    ->helperText('Jumlah hari kuota PER PERIODE (lihat Periode kuota di bawah), diberikan otomatis ke karyawan.'),
+                Select::make('periode_kuota')
+                    ->label('Periode kuota')
+                    ->options([
+                        JenisCuti::PERIODE_TAHUNAN => 'Tahunan (reset tiap 1 Januari)',
+                        JenisCuti::PERIODE_SEMESTERAN => 'Semesteran (reset tiap 1 Januari & 1 Juli)',
+                    ])
+                    ->default(JenisCuti::PERIODE_TAHUNAN)
+                    ->required()
+                    ->native(false)
+                    // Mengubahnya setelah ada baris kuota membuat baris lama
+                    // yatim: semesterDari() mulai mengembalikan nilai berbeda,
+                    // dan `terpakai` yang sudah tercatat berhenti terhitung.
+                    ->disabled(fn (?JenisCuti $record): bool => $record?->kuotaCutis()->exists() ?? false)
+                    ->helperText(fn (?JenisCuti $record): string => $record?->kuotaCutis()->exists()
+                        ? 'Tidak bisa diubah: sudah ada kuota karyawan yang tercatat memakai periode ini.'
+                        : 'Menentukan kapan kuota di-reset. "Default kuota" di atas berlaku PER PERIODE — semesteran dengan default 6 berarti 6 hari tiap semester.')
                     ->default(true)
                     ->required(),
                 Toggle::make('potong_kuota')

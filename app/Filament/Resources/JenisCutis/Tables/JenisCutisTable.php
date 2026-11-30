@@ -9,6 +9,8 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use App\Models\JenisCuti;
+use Filament\Tables\Filters\SelectFilter;
 
 class JenisCutisTable
 {
@@ -25,9 +27,11 @@ class JenisCutisTable
                     ->numeric()
                     ->suffix(' hari')
                     ->sortable(),
-                IconColumn::make('is_tahunan')
-                    ->label('Tahunan')
-                    ->boolean(),
+                TextColumn::make('periode_kuota')
+                    ->label('Periode')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => $state === JenisCuti::PERIODE_SEMESTERAN ? 'Semesteran' : 'Tahunan')
+                    ->color(fn (string $state): string => $state === JenisCuti::PERIODE_SEMESTERAN ? 'warning' : 'gray'),
                 IconColumn::make('potong_kuota')
                     ->label('Potong kuota')
                     ->boolean(),
@@ -46,8 +50,12 @@ class JenisCutisTable
             ->filters([
                 TernaryFilter::make('is_active')
                     ->label('Status aktif'),
-                TernaryFilter::make('is_tahunan')
-                    ->label('Kuota tahunan'),
+                SelectFilter::make('periode_kuota')
+                    ->label('Periode kuota')
+                    ->options([
+                        JenisCuti::PERIODE_TAHUNAN => 'Tahunan',
+                        JenisCuti::PERIODE_SEMESTERAN => 'Semesteran',
+                    ]),
             ])
             ->recordActions([
                 EditAction::make(),

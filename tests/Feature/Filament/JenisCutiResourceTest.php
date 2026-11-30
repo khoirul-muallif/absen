@@ -24,7 +24,7 @@ it('bisa membuat jenis cuti dengan data valid', function () {
         ->fillForm([
             'nama' => 'Cuti Melahirkan',
             'default_kuota' => 90,
-            'is_tahunan' => false,
+
             'potong_kuota' => false,
             'perlu_lampiran' => true,
             'is_active' => true,
@@ -42,7 +42,7 @@ it('menolak nama jenis cuti yang duplikat', function () {
         ->fillForm([
             'nama' => 'Cuti Tahunan',
             'default_kuota' => 12,
-            'is_tahunan' => true,
+
             'potong_kuota' => true,
             'perlu_lampiran' => false,
             'is_active' => true,
@@ -62,7 +62,7 @@ it('mengizinkan edit record tanpa kena unique constraint dirinya sendiri', funct
         ->fillForm([
             'nama' => 'Cuti Tahunan', // nama sama, harusnya boleh (edit diri sendiri)
             'default_kuota' => 15,
-            'is_tahunan' => true,
+
             'potong_kuota' => true,
             'perlu_lampiran' => false,
             'is_active' => true,
