@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Exceptions\SheetNotFoundException;
+use Illuminate\Contracts\Filesystem\FileNotFoundException;
 
 class ListKaryawans extends ListRecords
 {
@@ -157,47 +158,75 @@ class ListKaryawans extends ListRecords
             ->schema([
                 Text::make(fn (): HtmlString => $this->ringkasanPratinjau()),
             ])
-            ->action(function () {
-                if ($this->berkasImport === null) {
-                    Notification::make()
-                        ->title('Berkas import sudah tidak ada')
-                        ->body('Ulangi dari tombol Import dari Excel.')
-                        ->danger()
-                        ->send();
+            ->action(fn () => $this->jalankanImport());
+    }
+        /**
+     * Isi langkah 2, dipisah dari action-nya.
+     *
+     * actionKonfirmasiImport() adalah hidden(true) — di-mount lewat
+     * replaceMountedAction(), tidak pernah diklik. Akibatnya alat uji
+     * Filament menolak menjalankannya (callMountedAction memeriksa
+     * visibilitas sebelum menjalankan body), jadi logikanya tidak bisa
+     * dijangkau test lewat action sama sekali. Diperiksa 30 Nov 2026
+     * dengan diagnostik: body-nya memang tidak pernah berjalan, bukan
+     * berjalan tapi gagal menulis.
+     *
+     * Dipisah ke method publik supaya bisa diuji langsung; action-nya
+     * tinggal pemanggil satu baris. Pola yang sama dengan ekstraksi
+     * generator (fase 97): logika di satu tempat, pembungkus tipis
+     * di atasnya.
+     */
+    public function jalankanImport(): void
+    {
+        if ($this->berkasImport === null) {
+            Notification::make()
+                ->title('Berkas import sudah tidak ada')
+                ->body('Ulangi dari tombol Import dari Excel.')
+                ->danger()
+                ->send();
 
-                    return;
-                }
+            return;
+        }
 
-                try {
-                    $import = new KaryawanImport($this->instansiImport, dryRun: false);
-                    Excel::import($import, Storage::disk('local')->path($this->berkasImport));
-                } catch (SheetNotFoundException) {
-                    $this->buangBerkasImport();
-                    $this->pratinjauImport = [];
+        try {
+            $import = new KaryawanImport($this->instansiImport, dryRun: false);
+            Excel::import($import, Storage::disk('local')->path($this->berkasImport));
+        } catch (SheetNotFoundException|FileNotFoundException $e) {
+            $this->buangBerkasImport();
+            $this->pratinjauImport = [];
 
-                    Notification::make()
-                        ->title('Berkas sudah tidak bisa dibaca')
-                        ->body('Sheet "' . KaryawanTemplateExport::SHEET_DATA
-                            . '" tidak ditemukan saat menyimpan. Ulangi dari tombol Import dari Excel.')
-                        ->danger()
-                        ->persistent()
-                        ->send();
+            // FileNotFoundException: path-nya masih tersimpan di properti
+            // Livewire tapi berkasnya sudah tidak ada di disk. Jalurnya
+            // nyata — admin membuka pratinjau, meninggalkannya semalam,
+            // lalu bersihkanBerkasLama() milik import admin lain
+            // menghapusnya. Penjaga berkasImport === null di atas tidak
+            // menolong: nilainya tidak pernah jadi null dengan sendirinya.
+            // Tanpa ini, halaman error 500 di panel.
+            $pesan = $e instanceof SheetNotFoundException
+                ? 'Sheet "' . KaryawanTemplateExport::SHEET_DATA . '" tidak ditemukan saat menyimpan.'
+                : 'Berkasnya sudah tidak ada di server (berkas pratinjau dibersihkan setelah sehari).';
 
-                    return;
-                }
+            Notification::make()
+                ->title('Berkas sudah tidak bisa dibaca')
+                ->body($pesan . ' Ulangi dari tombol Import dari Excel.')
+                ->danger()
+                ->persistent()
+                ->send();
 
-                $hasil = $import->hasil;
+            return;
+        }
 
-                $this->buangBerkasImport();
-                $this->pratinjauImport = [];
+        $hasil = $import->hasil;
 
-                Notification::make()
-                    ->title(count($hasil->siap) . ' karyawan berhasil diimpor')
-                    ->body($this->catatanSetelahImport($hasil))
-                    ->success()
-                    ->persistent()
-                    ->send();
-            });
+        $this->buangBerkasImport();
+        $this->pratinjauImport = [];
+
+        Notification::make()
+            ->title(count($hasil->siap) . ' karyawan berhasil diimpor')
+            ->body($this->catatanSetelahImport($hasil))
+            ->success()
+            ->persistent()
+            ->send();
     }
 
     protected function labelTombolImport(): string
