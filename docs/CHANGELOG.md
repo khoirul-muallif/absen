@@ -5,6 +5,62 @@
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
 
 ---
+## fase 99: verifikasi panel, dan bug yang cuma terlihat dari sana
+
+Commit `4e7e697`, plus tiga test penutup fase 97.
+
+### Modal import tidak pernah muncul
+
+`actionKonfirmasiImport()` diberi `->hidden(true)` dengan alasan yang
+masuk akal: action itu tidak pernah diklik, cuma di-mount lewat
+`replaceMountedAction()`. Ternyata Filament menolak merender modal milik
+action yang tersembunyi. Jadi langkah 1 selesai, modalnya tertutup, dan
+tidak ada apa pun yang menggantikannya.
+
+Tanpa error. Tanpa jejak di laravel.log. Alur import dua langkah rusak
+total di panel, dan 797 test hijau.
+
+`hidden()` sekarang diikat ke `berkasImport`: null saat halaman dimuat
+biasa, terisi persis saat langkah 1 selesai.
+
+### Semua yang lain terbukti benar
+
+Generate Jadwal: baris baru terpisah (masalah inti fase 97), `HtmlString`
+dirender sebagai HTML, angka rotasi terpisah dibuat/diperbarui, daftar
+nama anomali muncul lengkap dengan kalimat tindak lanjutnya, dan jalan
+kedua untuk bulan yang sama memberi nol di semua angka buat — idempoten.
+
+Bulk action: pratinjau terisi di kedua modal, artinya injection
+`$livewire` ke closure `Text::make` memang bekerja. Dan tetap akurat
+setelah filter tabel diterapkan — tiga yang dicentang, bukan 40 yang
+terlihat.
+
+### Pola ketiga berturut-turut
+
+Tiga hal dalam satu sesi lolos dari test karena menyangkut modal Filament:
+`callAction()` menolak action tersembunyi, `callMountedAction()` menolak
+diam-diam, dan body modal tidak pernah masuk ke `->html()` sehingga
+`assertSee()` tidak menemukan apa pun.
+
+Yang ketiga ternyata bukan sekadar batasan alat uji — dua yang pertama
+menyembunyikan bug produksi sungguhan.
+
+**Aturan praktis keempat:** apa pun yang bergantung pada modal Filament —
+visibilitas, render, perpindahan state antar langkah — tidak bisa
+dipercaya sampai dibuka di panel. Bukan kelalaian test; alat ujinya memang
+tidak sampai ke sana.
+
+### Penutup fase 97
+
+Tiga test menyusul untuk perilaku yang sebelumnya tidak dikunci apa pun:
+pemisahan `dibuat`/`diperbarui` saat `--overwrite-generate`, `dilewati`
+saat tanpa flag itu, dan `karyawanRotasiSalahAssign` yang berisi model.
+Ketiganya memanggil `App\Support` langsung — yang baru mungkin setelah
+generatornya diekstrak.
+
+800 test, 2278 assertions.
+
+---
 ## fase 98: test dua modal Filament, dan satu lubang yang ditemukan
 
 Commit `7775a97` (bulk action), `6a0fa52` (import).

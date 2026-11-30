@@ -79,7 +79,15 @@ baru:
   happy path yang ke-test. Contoh yang sudah benar ditest: Cuti/Dinas
   approved sync ke Absensi & Jadwal, TukarJadwal cek bentrok Cuti/Dinas.
 
-### Tiga pola bug di TEST-nya sendiri (sudah kejadian, jangan diulang)
+### Empat pola bug di TEST-nya sendiri (sudah kejadian, jangan diulang)
+- **Modal Filament tidak terjangkau alat uji.** `callAction()` menolak
+  action yang `hidden()`, `callMountedAction()` menolaknya diam-diam, dan
+  body modal tidak pernah masuk ke `->html()` sehingga `assertSee()` tidak
+  menemukan apa pun di dalamnya. Yang bisa diuji cuma logikanya — pisahkan
+  ke method publik dan panggil langsung. Sisanya wajib dibuka di panel.
+  Fase 99: `hidden(true)` membuat modal pratinjau import TIDAK PERNAH
+  muncul, tanpa error, dengan 797 test hijau.
+  
 - **Test yang lulus karena kodenya tidak pernah berjalan.** Kalau sebuah
   test cuma meng-assert "tidak ada yang terjadi" (`count()` nol, tidak
   ada exception), dia akan hijau baik ketika kasusnya ditangani maupun
