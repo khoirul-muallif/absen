@@ -162,6 +162,11 @@ class KaryawanSeeder extends Seeder
             'instansi_id' => $instansi->id,
             'nip' => $data['nip'],
             'nama' => $data['nama'],
+            // Sempat terlewat walau sudah disiapkan di array datanya, jadi
+            // `migrate:fresh --seed` gagal total sejak username jadi wajib
+            // (fase 79) — perintah pertama yang dipakai siapa pun menyiapkan
+            // lingkungan baru. Ditemukan 1 Des 2026.
+            'username' => $data['username'] ?? Karyawan::generateUsername($data['nama']),
             'email' => $data['email'],
             'password' => $data['password'],
             'nomor_telepon' => $data['nomor_telepon'],
@@ -180,12 +185,18 @@ class KaryawanSeeder extends Seeder
             ]);
         }
 
-        $karyawan->kuotaCutis()->create([
-            'jenis_cuti_id' => $jenisCutiTahunan,
-            'tahun' => now()->year,
-            'kuota' => 12,
-            'terpakai' => 0,
-        ]);
+        // Cuti Tahunan sekarang semesteran (default_kuota 6 per semester),
+        // jadi barisnya per periode. Baris bersemester 0 tidak akan pernah
+        // ditemukan afterApprove(), yang mencari lewat semesterDari().
+        foreach ([1, 2] as $semester) {
+            $karyawan->kuotaCutis()->create([
+                'jenis_cuti_id' => $jenisCutiTahunan,
+                'tahun' => now()->year,
+                'semester' => $semester,
+                'kuota' => 6,
+                'terpakai' => 0,
+            ]);
+        }
 
         return $karyawan;
     }
