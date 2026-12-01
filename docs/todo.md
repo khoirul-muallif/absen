@@ -92,20 +92,4 @@ sesi sendiri, dan tidak ada yang bisa digarap sambil lalu.
       jejak fase 96 benar di kedua tafsir. Taruhannya naik begitu ada
       yang membacanya. Dicatat 30 Nov 2026.
 
-- [ ] **`HasilGenerateJadwal::adaPerubahan()` tidak terpakai** — ditulis
-      di fase 97 mengantisipasi kebutuhan yang ternyata diputuskan lain
-      (panel menentukan warna dari `adaAnomali()` saja). Kandidat untuk
-      menyesuaikan judul notifikasi Generate Jadwal saat semua angka nol,
-      mengikuti pola notifikasi Kuota Cuti ("Tidak ada baris kuota baru
-      untuk 2027"), atau dihapus. Dicatat 30 Nov 2026.
 
-- [ ] **`KuotaCutiTanpaRowTest` namanya tidak cocok lagi** — dua test di
-      dalamnya dibalik artinya saat fallback dicabut (fase 100), jadi
-      file itu sekarang menguji BATAS kuota, bukan ketiadaan baris.
-      Kandidat rename ke `KuotaCutiBatasTest`. Dicatat 30 Nov 2026.
-
-- [ ] **Dua notifikasi persistent menumpuk di Generate Jadwal** — kalau
-      dua tombol ditekan berturut-turut, keduanya menutupi sebagian form.
-      `persistent()` disengaja supaya daftar nama anomali sempat dibaca;
-      jalan tengahnya persistent hanya kalau ada anomali.
-      Dicatat 30 Nov 2026.
