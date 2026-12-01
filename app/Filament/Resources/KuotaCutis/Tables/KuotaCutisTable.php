@@ -26,6 +26,14 @@ class KuotaCutisTable
                 TextColumn::make('tahun')
                     ->numeric()
                     ->sortable(),
+                TextColumn::make('semester')
+                    ->label('Periode')
+                    ->badge()
+                    ->color('gray')
+                    // Tanpa kolom ini, baris semester 1 dan 2 tampil identik:
+                    // nama, jenis, tahun, angka — admin tidak punya cara tahu
+                    // mana yang mana.
+                    ->formatStateUsing(fn (int $state) => $state > 0 ? "Semester {$state}" : 'Setahun'),
                 TextColumn::make('kuota')
                     ->numeric()
                     ->sortable(),
@@ -57,6 +65,13 @@ class KuotaCutisTable
                 SelectFilter::make('jenis_cuti_id')
                     ->label('Jenis cuti')
                     ->relationship('jenisCuti', 'nama'),
+                SelectFilter::make('semester')
+                    ->label('Periode')
+                    ->options([
+                        0 => 'Setahun penuh',
+                        1 => 'Semester 1',
+                        2 => 'Semester 2',
+                    ]),
             ])
             ->recordActions([
                 EditAction::make(),
