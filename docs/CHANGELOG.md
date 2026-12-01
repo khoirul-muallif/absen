@@ -5,6 +5,92 @@
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
 
 ---
+## fase 101: jalan untuk memberikan kuota cuti
+
+Commit `3304d89`, `0f37082`, `4180585`, plus perbaikan form `7e40834`.
+
+### Menu Kuota Cuti tidak mengenal semester
+
+Fase 100 mencabut fallback, dan pesan error `afterApprove()` menunjuk ke
+menu Kuota Cuti sebagai jalan keluar untuk kasus khusus. Diperiksa 1 Des:
+menunya tidak bisa melakukannya.
+
+Form tidak punya field `semester` sama sekali, jadi baris buatan admin
+selalu bersemester 0. Untuk Cuti Tahunan yang semesteran, `semesterDari()`
+mengembalikan 1 atau 2 — baris itu tidak akan pernah ditemukan. Admin
+memberi kuota, approve tetap ditolak, tanpa petunjuk kenapa. Pesan error
+itu berbohong sejak ditulis.
+
+Rule uniknya juga memeriksa `(karyawan, jenis, tahun)` tanpa semester,
+padahal unique-nya menyertakan semester. Akibatnya admin tidak bisa
+membuat baris semester 2 begitu semester 1 ada, dan pesannya menyuruh
+"edit data yang sudah ada" — padahal itu baris periode lain.
+
+Dan tabel menampilkan dua baris itu identik: nama, jenis, tahun, angka.
+
+### Semester 0 bukan pilihan
+
+Field-nya Select dengan dua opsi (1 dan 2), disembunyikan untuk jenis
+tahunan dengan nilai dipaksa 0. Sentinel internal tidak ditampilkan
+sebagai pilihan: memperlihatkannya mengundang salah pilih, dan salah
+pilih di sini menghasilkan baris yatim yang gagalnya diam-diam —
+persis masalah yang sedang diperbaiki.
+
+### Tombol ditaruh di halaman Kuota Cuti, bukan Generate Jadwal
+
+Generate Jadwal jadi halaman tersendiri karena dua generator berbeda
+dengan form masing-masing. Di sini cuma satu, dan tempat paling masuk
+akal untuk menekannya adalah tempat admin melihat hasilnya: admin yang
+menekan tombol langsung melihat baris yang terbentuk beserta semesternya,
+di tabel yang sama. Kalau di halaman terpisah, dia harus pindah menu
+untuk memastikan.
+
+Command `cuti:beri-kuota` tetap ada untuk terminal, pembungkus tipis di
+atas `PemberiKuotaCuti` — pola fase 97.
+
+### Judul notifikasi menyebut hasilnya
+
+"Tidak ada baris kuota baru untuk 2027" kalau nol, bukan "selesai
+diproses". Memakai pelajaran fase 97: notifikasi hijau berjudul netral
+membuat admin mengira ada yang terjadi padahal tidak.
+
+Diverifikasi di panel, dua kali jalan: pertama 156 baris (914 hari —
+pro-rata untuk yang baru berhak di tengah semester), kedua nol dibuat dan
+156 sudah ada.
+
+### Dua kesalahan kecil yang terungkap
+
+`TextColumn::make('tahun')->numeric()` menampilkan "2.027" dengan pemisah
+ribuan. Tahun bukan besaran yang dihitung. Cacat ini sudah ada sebelum
+fase ini, cuma baru terlihat setelah kolomnya jadi ramai.
+
+Dan command-nya sempat tersimpan di `tests/Feature/Commands/`, jadi
+Laravel tidak pernah mendaftarkannya — `php artisan cuti:beri-kuota`
+tidak ada sama sekali. Tombol di panel tetap jalan karena memanggil
+`PemberiKuotaCuti` langsung, jadi tidak ada gejala apa pun. Ditangkap
+test yang menjalankan command-nya lewat `Artisan::call()`.
+
+### Bom waktu yang meledak tepat waktu
+
+Satu test di `TukarJadwalResourceTest` merah pada 1 Des tanpa ada
+perubahan kode: tanggalnya hardcode Oktober 2026, sementara
+`tanggalJadwalMap()` memakai jendela relatif (-1/+3 bulan dari hari ini).
+Begitu bulan bergeser, Oktober keluar dari jendela.
+
+Pola yang sudah dicatat di `CutiControllerTest` dengan rujukan fase 14 dan
+23, tapi belum diterapkan di file ini. Dua test diberi `travelTo`.
+
+### Prasyarat deploy naik jadi empat
+
+Tanpa langkah pemberian kuota, tidak ada cuti tahunan yang bisa disetujui.
+Dan berbeda dari langkah 2 dan 3, langkah ini belum punya penanda "siapa
+yang tertinggal" — yang ketahuan cuma saat approve ditolak. Dicatat apa
+adanya di `todo.md`.
+
+830 test, 2362 assertions. Tidak ada lagi item yang berukuran satu sesi
+sendiri.
+
+---
 ## fase 100: cuti tahunan berbasis masa kerja
 
 Commit `e76717f`, `4cff80d`, `1ff1ce6`, `d6232dd`. Mekanismenya selesai;
