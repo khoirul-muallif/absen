@@ -182,3 +182,34 @@ test('karyawan rotasi yang salah punya KaryawanShift dikumpulkan sebagai model, 
         ->and($hasil->adaAnomali())->toBeTrue()
         ->and(Jadwal::where('karyawan_id', $karyawan->id)->exists())->toBeFalse();
 });
+
+test('adaPerubahan false kalau semua tanggal sudah punya jadwal', function () {
+    $shift = Shift::factory()->create(['instansi_id' => $this->instansi->id, 'hari_kerja' => []]);
+    $karyawan = Karyawan::factory()->umum()->create(['instansi_id' => $this->instansi->id]);
+    KaryawanShift::factory()->openEnded()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $shift->id,
+        'tanggal_berlaku' => '2026-07-01',
+    ]);
+
+    \App\Support\PembuatJadwalBulanan::untuk(\Carbon\Carbon::create(2026, 8, 1));
+    $kedua = \App\Support\PembuatJadwalBulanan::untuk(\Carbon\Carbon::create(2026, 8, 1));
+
+    // Judul notifikasi panel bergantung pada ini: "selesai diproses" vs
+    // "tidak ada jadwal baru".
+    expect($kedua->adaPerubahan())->toBeFalse()
+        ->and($kedua->get('skip_sudah_ada'))->toBe(31);
+});
+
+test('adaPerubahan true kalau ada baris yang dibuat', function () {
+    $shift = Shift::factory()->create(['instansi_id' => $this->instansi->id, 'hari_kerja' => []]);
+    $karyawan = Karyawan::factory()->umum()->create(['instansi_id' => $this->instansi->id]);
+    KaryawanShift::factory()->openEnded()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $shift->id,
+        'tanggal_berlaku' => '2026-07-01',
+    ]);
+
+    expect(\App\Support\PembuatJadwalBulanan::untuk(\Carbon\Carbon::create(2026, 8, 1))->adaPerubahan())
+        ->toBeTrue();
+});

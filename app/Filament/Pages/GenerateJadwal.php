@@ -180,12 +180,22 @@ class GenerateJadwal extends Page implements HasForms, HasActions
             $baris .= '<br><br>' . $this->teksAnomali($hasil);
         }
 
-        Notification::make()
-            ->title("Jadwal {$label} untuk {$namaBulan} selesai diproses")
+        $notifikasi = Notification::make()
+            ->title($hasil->adaPerubahan()
+                ? "Jadwal {$label} untuk {$namaBulan} selesai diproses"
+                : "Tidak ada jadwal {$label} baru untuk {$namaBulan}")
             ->body(new HtmlString($baris))
-            ->color($hasil->adaAnomali() ? 'warning' : 'success')
-            ->persistent()
-            ->send();
+            ->color($hasil->adaAnomali() ? 'warning' : 'success');
+
+        // Persistent HANYA kalau ada anomali: daftar nama yang bisa
+        // ditindaklanjuti perlu waktu dibaca, sedangkan notifikasi berisi
+        // angka saja tidak — dan dua notifikasi persistent menumpuk
+        // menutupi sebagian form (terlihat di panel 30 Nov).
+        if ($hasil->adaAnomali()) {
+            $notifikasi->persistent();
+        }
+
+        $notifikasi->send();
     }
 
     /**
