@@ -30,7 +30,7 @@ ikut muncul di notifikasi setelah import. Untuk langkah 4 belum ada
 penanda serupa — yang ketahuan cuma saat approve ditolak.
 
 Sisa pekerjaan: satu menunggu masukan pihak RS, dua catatan saat deploy,
-dan empat catatan kecil di Lain-lain. Tidak ada lagi yang berukuran satu
+dan enam catatan kecil di Lain-lain. Tidak ada lagi yang berukuran satu
 sesi sendiri, dan tidak ada yang bisa digarap sambil lalu.
 
 ## Kebutuhan masukan dari pihak RS
@@ -92,4 +92,25 @@ sesi sendiri, dan tidak ada yang bisa digarap sambil lalu.
       jejak fase 96 benar di kedua tafsir. Taruhannya naik begitu ada
       yang membacanya. Dicatat 30 Nov 2026.
 
+- [ ] **Hari libur dummy kurang berguna untuk dilihat** —
+      `HariLiburSeeder` sekarang memakai tanggal relatif (`today()-20`
+      dan `today()+25`), perbaikan dari tanggal tetap 2026 yang sudah
+      usang. Tapi offset tetap tidak bisa menjamin tanggalnya jatuh di
+      hari kerja: 1 Des 2026 menghasilkan 11 Nov (lampau, Rabu — bagus)
+      dan 26 Des (Sabtu — karyawan umum sudah libur mingguan di sana,
+      jadi tidak terlihat bedanya).
+
+      Kalau mau yang mendatang selalu terlihat, cari hari kerja terdekat
+      dari offset, bukan offset mentah. Dicatat 1 Des 2026.
+
+- [ ] **Langkah 4 deploy tidak punya penanda "siapa yang tertinggal"** —
+      langkah 2 dan 3 punya filter "Belum bisa absen hari ini" di tabel
+      karyawan (fase 91). Untuk kuota cuti tidak ada apa-apa: admin baru
+      tahu ada yang terlewat saat approve ditolak, satu per satu.
+
+      Kandidat: filter "Belum punya kuota cuti periode ini", atau angka
+      di notifikasi setelah "Berikan Kuota Otomatis" yang menyebut berapa
+      karyawan masih tanpa baris. Yang kedua lebih murah dan sudah
+      setengah ada — `belumBerhak` sudah dihitung, tinggal dibedakan dari
+      "belum berhak" yang memang wajar. Dicatat 1 Des 2026.
 
