@@ -29,7 +29,12 @@ class KaryawanFactory extends Factory
             'tipe_jadwal'       => 'umum',
             'unit_kerja'        => 'Rawat Inap',
             'jabatan'           => 'Staff',
-            'tanggal_bergabung' => $this->faker->date(),
+            // Tersebar 0–5 tahun ke belakang, bukan faker->date() yang
+            // default-nya 1970–sekarang. Sejak fase 100, tanggal_bergabung
+            // menentukan hak cuti — jadi rentangnya harus masuk akal, dan
+            // harus ada yang belum setahun supaya kasus "belum berhak"
+            // benar-benar ada di data dummy.
+            'tanggal_bergabung' => $this->faker->dateTimeBetween('-5 years', 'now')->format('Y-m-d'),
             'is_active'         => true,
         ];
     }

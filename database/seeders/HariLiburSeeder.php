@@ -15,7 +15,11 @@ class HariLiburSeeder extends Seeder
         HariLibur::insert([
             [
                 'instansi_id' => $instansi->id,
-                'tanggal' => '2026-07-22',
+                // Relatif, bukan hardcode: tanggal tetap jadi usang dan
+                // keluar dari jendela mana pun begitu waktu bergeser —
+                // itu sebabnya libur nasional tidak pernah terlihat di
+                // data dummy (1 Des 2026).
+                'tanggal' => today()->subDays(20)->toDateString(),
                 'nama' => 'Libur Nasional (contoh)',
                 'keterangan' => 'Data dummy untuk testing',
                 'is_cuti_bersama' => false,
@@ -24,7 +28,7 @@ class HariLiburSeeder extends Seeder
             ],
             [
                 'instansi_id' => $instansi->id,
-                'tanggal' => '2026-07-30',
+                'tanggal' => today()->addDays(25)->toDateString(),
                 'nama' => 'Cuti Bersama (contoh)',
                 'keterangan' => 'Data dummy untuk testing',
                 'is_cuti_bersama' => true,

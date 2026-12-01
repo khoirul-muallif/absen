@@ -23,6 +23,13 @@ class SimulasiMassalSeeder extends Seeder
     protected float $porsiRotasi = 0.8; // ~120 rotasi tersebar ke unit 24/7, sisanya umum
     protected int $jumlahBulanKeBelakang = 3;
 
+    /// Jadwal ke depan TIDAK dipakai absensi (loop absensi dibatasi
+    /// window ke belakang), tapi wajib ada supaya pengajuan Cuti dan
+    /// TukarJadwal punya tanggal yang bisa dipilih — keduanya menolak
+    /// tanggal yang sudah lewat. Tanpa ini, data dummy kehabisan tanggal
+    /// masa depan begitu bulan berjalan habis.
+    protected int $jumlahBulanKeDepan = 2;
+
     protected array $unitRotasi = ['Rawat Inap', 'IGD', 'ICU'];
 
     protected float $peluangAlpha = 0.05;
@@ -121,6 +128,9 @@ class SimulasiMassalSeeder extends Seeder
         for ($i = $this->jumlahBulanKeBelakang - 1; $i >= 0; $i--) {
             $periodeBulan[] = today()->subMonthsNoOverflow($i);
         }
+        for ($i = 1; $i <= $this->jumlahBulanKeDepan; $i++) {
+            $periodeBulan[] = today()->addMonthsNoOverflow($i);
+        }
 
         foreach ($periodeBulan as $p) {
             Artisan::call('jadwal:generate-bulanan', ['--bulan' => $p->month, '--tahun' => $p->year]);
@@ -128,6 +138,20 @@ class SimulasiMassalSeeder extends Seeder
 
             Artisan::call('jadwal:generate-rotasi', ['bulan' => $p->month, 'tahun' => $p->year]);
             $this->command->line("  generate-rotasi {$p->format('M Y')}: selesai.");
+        }
+
+        // ── 2b. Kuota cuti lewat mekanisme resmi ──
+        //
+        // Sejak fallback dicabut (fase 100), ketiadaan baris kuota berarti
+        // belum berhak — dan tanpa langkah ini seluruh 15 cuti simulasi
+        // ditolak, jadi data dummy tidak punya satu pun cuti approved.
+        //
+        // Dipanggil lewat PemberiKuotaCuti, BUKAN create() manual: ini
+        // persis yang admin lakukan di panel, jadi data dummy mencerminkan
+        // alur sungguhan termasuk siapa yang belum berhak.
+        foreach ([today()->year, today()->addYear()->year] as $tahun) {
+            $hasilKuota = \App\Support\PemberiKuotaCuti::untuk($tahun);
+            $this->command->line("  kuota cuti {$tahun}: {$hasilKuota->dibuat} baris, {$hasilKuota->belumBerhak} periode belum berhak.");
         }
 
         // ── 3. Inject sebagian Cuti/Dinas approved secara acak ──
@@ -173,6 +197,10 @@ class SimulasiMassalSeeder extends Seeder
         }
 
         $this->command->info("Cuti approved: {$cutiBerhasil}/{$dapatCuti->count()}, Dinas approved: {$dapatDinas->count()}.");
+
+        if ($cutiBerhasil < $dapatCuti->count()) {
+            $this->command->warn('  Sebagian cuti ditolak — biasanya karyawan belum berhak (masa kerja kurang dari setahun) atau kuota periodenya habis. Itu wajar dan memang ada di data nyata.');
+        }
 
         // ── 4. Simulasikan Absensi untuk Jadwal reguler/piket yang sudah lewat ──
         $shiftCache = Shift::all()->keyBy('id');
