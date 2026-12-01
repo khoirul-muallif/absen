@@ -24,7 +24,6 @@ class KuotaCutisTable
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('tahun')
-                    ->numeric()
                     ->sortable(),
                 TextColumn::make('semester')
                     ->label('Periode')
