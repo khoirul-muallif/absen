@@ -364,6 +364,13 @@ it('menolak tukar kalau karyawan tujuan sedang dinas approved di tanggal tujuann
 });
 
 it('opsiJadwal tidak error untuk karyawan rotasi yang punya Jadwal libur', function () {
+    // Tanggal di test ini hardcode, sementara tanggalJadwalMap() memakai
+    // jendela relatif terhadap hari ini (-1/+3 bulan). Tanpa travelTo,
+    // test lolos sampai tanggal server bergeser cukup jauh lalu merah
+    // tanpa ada yang berubah di kode — persis yang terjadi 1 Des 2026.
+    $this->travelTo(\Carbon\Carbon::parse('2026-10-15 08:00:00'));
+
+    $instansi = \App\Models\Instansi::factory()->create();
     $instansi = \App\Models\Instansi::factory()->create();
     $karyawan = \App\Models\Karyawan::factory()->rotasi()->create(['instansi_id' => $instansi->id]);
     \App\Models\Jadwal::factory()->create([
