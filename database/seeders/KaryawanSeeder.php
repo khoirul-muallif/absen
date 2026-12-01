@@ -180,8 +180,8 @@ class KaryawanSeeder extends Seeder
 
         if ($shiftIdDefault) {
             $karyawan->shift()->attach($shiftIdDefault, [
-                'tanggal_berlaku' => now()->startOfMonth(),
-                'tanggal_berakhir' => now()->endOfMonth(),
+                'tanggal_berlaku' => now(),
+                'tanggal_berakhir' => null,
             ]);
         }
 
