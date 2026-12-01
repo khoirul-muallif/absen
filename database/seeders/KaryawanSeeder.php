@@ -174,13 +174,20 @@ class KaryawanSeeder extends Seeder
             'role' => 'karyawan',
             'unit_kerja' => 'Rawat Inap',
             'jabatan' => $data['jabatan'],
-            'tanggal_bergabung' => now()->subMonths(6),
+            // Lebih dari setahun: akun ini dipakai mencoba alur cuti
+            // sehari-hari, jadi harus berhak. Yang belum berhak ada di
+            // 150 karyawan simulasi (KaryawanFactory menyebar 0-5 tahun).
+            'tanggal_bergabung' => now()->subYears(2),
             'is_active' => true,
         ]);
 
         if ($shiftIdDefault) {
             $karyawan->shift()->attach($shiftIdDefault, [
-                'tanggal_berlaku' => now(),
+                // Mundur 3 bulan supaya mencakup jendela SimulasiMassalSeeder
+                // ke belakang. Dengan now(), generator melewati Budi dan Irul
+                // untuk bulan-bulan lampau — mereka tidak punya jadwal maupun
+                // absensi di sana, beda dari 150 karyawan simulasi.
+                'tanggal_berlaku' => now()->subMonths(3)->startOfMonth(),
                 'tanggal_berakhir' => null,
             ]);
         }
