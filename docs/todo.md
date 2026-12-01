@@ -4,13 +4,13 @@
 > file ini tetep pendek dan gampang di-scan. Detail alasan/histori tetap di
 > CHANGELOG.md, bukan di sini.
 
-**Terakhir dibersihkan:** 30 November 2026 (setelah fase 96)
+**Terakhir dibersihkan:** 1 Desember 2026 (setelah fase 101)
 
 ## Posisi sekarang
 
 Backend solid, FE praktis beres. Tidak ada yang memblokir deploy.
 
-**Prasyarat deploy pertama ada TIGA langkah, bukan dua.**
+**Prasyarat deploy pertama ada EMPAT langkah.**
 `AbsensiController::masuk()` langkah 5 membaca `KaryawanShift` lalu
 fallback ke baris `Jadwal` hari ini — BUKAN ke `KaryawanPolaRotasi`.
 Jadi untuk rotasi, punya baris `karyawan_pola_rotasis` belum cukup:
@@ -19,14 +19,19 @@ Jadi untuk rotasi, punya baris `karyawan_pola_rotasis` belum cukup:
 2. Bulk action assignment (fase 83)
 3. Buat jadwal rotasi lewat menu Generate Jadwal — khusus rotasi,
    setelah langkah 2
+4. Berikan kuota cuti lewat menu Kuota Cuti, tombol "Berikan Kuota
+   Otomatis" (fase 101) — tanpa ini tidak ada cuti tahunan yang bisa
+   disetujui, karena ketiadaan baris berarti belum berhak. Diulang tiap
+   awal periode, bukan sekali saja.
 
 Karyawan yang tertinggal di langkah 2 atau 3 bisa dilihat lewat filter
 "Belum bisa absen hari ini" di tabel karyawan (fase 91), dan jumlahnya
-ikut muncul di notifikasi setelah import.
+ikut muncul di notifikasi setelah import. Untuk langkah 4 belum ada
+penanda serupa — yang ketahuan cuma saat approve ditolak.
 
-Sisa pekerjaan: satu menunggu masukan pihak RS, satu berukuran satu sesi
-sendiri (cuti tahunan: beri jalan memberikan kuota), dua catatan saat
-deploy, dan empat catatan kecil di Lain-lain. Tidak ada lagi yang bisa digarap sambil lalu.
+Sisa pekerjaan: satu menunggu masukan pihak RS, dua catatan saat deploy,
+dan empat catatan kecil di Lain-lain. Tidak ada lagi yang berukuran satu
+sesi sendiri, dan tidak ada yang bisa digarap sambil lalu.
 
 ## Kebutuhan masukan dari pihak RS
 
@@ -40,6 +45,13 @@ deploy, dan empat catatan kecil di Lain-lain. Tidak ada lagi yang bisa digarap s
       dibagi ke 3 tim shift terpisah) — pembagian 40/40/40 sekarang murni
       per unit, tidak ada lagi sub-pembagian tim.
 
+- [ ] **Jenis cuti selain yang empat di seeder** — seeder punya Cuti
+      Tahunan, Sakit, Melahirkan, dan Menikah. Kalau RS punya jenis lain,
+      perlu diputuskan apakah `potong_kuota`-nya true: pencabutan fallback
+      (fase 100) ikut mengenai jenis apa pun yang true, jadi jenis baru
+      otomatis mewarisi syarat masa kerja tanpa ada yang memutuskan.
+      Sekarang aman karena cuma Cuti Tahunan. Dicatat 30 Nov 2026.
+
 ## Saat deploy pertama
 
 - [ ] **Jalankan `absensi:audit-menit-terlambat --fix` kalau nanti ada data
@@ -49,42 +61,6 @@ deploy, dan empat catatan kecil di Lain-lain. Tidak ada lagi yang bisa digarap s
       sampai terlewat saat deploy pertama.
 
 - [ ] Verifikasi `tipe_jadwal` di data production asli.
-
-
-
-## Yang ukurannya satu sesi sendiri
-
-- [ ] **Cuti tahunan: beri jalan memberikan kuota** — mekanismenya sudah
-      ada (fase 100), tapi belum bisa dijalankan dari mana pun. Akibatnya
-      SEKARANG: tidak ada cuti tahunan yang bisa disetujui sama sekali,
-      karena ketiadaan baris `kuota_cutis` berarti belum berhak.
-
-      **Yang sudah selesai:** `PemberiKuotaCuti` (20 test) menghitung
-      kuota per periode dari `tanggal_bergabung` — berhak mulai bulan
-      yang sama setahun sesudah masuk, 1 hari per bulan yang dilalui,
-      dibatasi `default_kuota`. Idempoten, tidak pernah menimpa baris
-      yang sudah ada. Fallback `?? default_kuota` dicabut di tiga tempat.
-
-      **Yang belum, dua hal:**
-
-      1. Command + halaman panel untuk menjalankan generatornya. Pola
-         Generate Jadwal (fase 97): kelas `App\Support` sudah ada, tinggal
-         command tipis + action di panel. Dijalankan admin tiap awal
-         periode. CATATAN: ini menambah prasyarat KEEMPAT di daftar deploy
-         pertama, dan daftar itu sudah tiga langkah.
-
-      2. Form admin Kuota Cuti untuk menimpa kasus khusus. Menunya sudah
-         ada di sidebar, jadi kemungkinan tinggal memastikan admin bisa
-         membuat baris baru (bukan cuma mengedit yang ada). Pesan error
-         di `afterApprove()` sudah menunjuk ke sana — kalau menunya tidak
-         bisa membuat baris, pesannya berbohong.
-
-      Belum ditanyakan ke RS: jenis cuti selain yang empat di seeder
-      mungkin ada, dan pencabutan fallback ikut mengenai jenis apa pun
-      yang `potong_kuota = true`. Sekarang aman karena cuma Cuti Tahunan.
-
-      Dicatat 10 Nov 2026, ditulis ulang 30 Nov 2026 setelah fase 100.
-
 
 ## Lain-lain
 
@@ -99,7 +75,7 @@ deploy, dan empat catatan kecil di Lain-lain. Tidak ada lagi yang bisa digarap s
 - [ ] Tambah accessor `Lembur::getDurasiMenitAttribute()` (computed, bukan
       kolom DB) kalau nanti ada kebutuhan laporan/payroll lembur — aware
       kasus lintas tengah malam (jam_selesai < jam_mulai → +1 hari).
-      
+
 - [ ] **Arti `jadwals.libur_nasional` ditulis berbeda di dua tempat** —
       untuk baris libur MINGGUAN yang kebetulan jatuh di tanggal libur
       nasional, `GenerateJadwalBulanan` menulis `false` (cek hari kerja
@@ -115,5 +91,21 @@ deploy, dan empat catatan kecil di Lain-lain. Tidak ada lagi yang bisa digarap s
       Belum merugikan: belum ada laporan yang membaca kolom ini, dan
       jejak fase 96 benar di kedua tafsir. Taruhannya naik begitu ada
       yang membacanya. Dicatat 30 Nov 2026.
-      
 
+- [ ] **`HasilGenerateJadwal::adaPerubahan()` tidak terpakai** — ditulis
+      di fase 97 mengantisipasi kebutuhan yang ternyata diputuskan lain
+      (panel menentukan warna dari `adaAnomali()` saja). Kandidat untuk
+      menyesuaikan judul notifikasi Generate Jadwal saat semua angka nol,
+      mengikuti pola notifikasi Kuota Cuti ("Tidak ada baris kuota baru
+      untuk 2027"), atau dihapus. Dicatat 30 Nov 2026.
+
+- [ ] **`KuotaCutiTanpaRowTest` namanya tidak cocok lagi** — dua test di
+      dalamnya dibalik artinya saat fallback dicabut (fase 100), jadi
+      file itu sekarang menguji BATAS kuota, bukan ketiadaan baris.
+      Kandidat rename ke `KuotaCutiBatasTest`. Dicatat 30 Nov 2026.
+
+- [ ] **Dua notifikasi persistent menumpuk di Generate Jadwal** — kalau
+      dua tombol ditekan berturut-turut, keduanya menutupi sebagian form.
+      `persistent()` disengaja supaya daftar nama anomali sempat dibaca;
+      jalan tengahnya persistent hanya kalau ada anomali.
+      Dicatat 30 Nov 2026.
