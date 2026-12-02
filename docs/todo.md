@@ -30,7 +30,7 @@ ikut muncul di notifikasi setelah import. Untuk langkah 4 belum ada
 penanda serupa — yang ketahuan cuma saat approve ditolak.
 
 Sisa pekerjaan: satu menunggu masukan pihak RS, dua catatan saat deploy,
-dan enam catatan kecil di Lain-lain. Tidak ada lagi yang berukuran satu
+dan empat catatan kecil di Lain-lain. Tidak ada lagi yang berukuran satu
 sesi sendiri, dan tidak ada yang bisa digarap sambil lalu.
 
 ## Kebutuhan masukan dari pihak RS

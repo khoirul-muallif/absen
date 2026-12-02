@@ -12,9 +12,11 @@ use App\Filament\Resources\Karyawans\Pages\ListKaryawans;
 use App\Filament\Resources\Karyawans\Pages\ViewKaryawan;
 use App\Models\Absensi;
 use App\Models\Instansi;
+use App\Models\JenisCuti;
 use App\Models\Karyawan;
 use App\Models\KaryawanPolaRotasi;
 use App\Models\KaryawanShift;
+use App\Models\KuotaCuti;
 use App\Models\PolaRotasi;
 use App\Models\Shift;
 use Illuminate\Support\Facades\Hash;
@@ -414,4 +416,79 @@ it('reset password admin menyalakan harus_ganti_password', function () {
         // Password benar-benar kembali ke default, bukan cuma flagnya
         // yang berubah.
         ->and(Hash::check('password', $karyawan->fresh()->password))->toBeTrue();
+});
+
+it('filter belum punya kuota cuti menampilkan yang berhak tapi barisnya hilang', function () {
+    $instansi = Instansi::factory()->create();
+
+    JenisCuti::factory()->create([
+        'nama' => 'Cuti Tahunan',
+        'periode_kuota' => JenisCuti::PERIODE_SEMESTERAN,
+        'default_kuota' => 6,
+        'potong_kuota' => true,
+        'is_active' => true,
+    ]);
+
+    $tertinggal = Karyawan::factory()->create([
+        'instansi_id' => $instansi->id,
+        'nama' => 'Si Tertinggal',
+        'tanggal_bergabung' => today()->subYears(3),
+    ]);
+
+    livewire(ListKaryawans::class)
+        ->filterTable('belum_punya_kuota_cuti')
+        ->assertCanSeeTableRecords([$tertinggal]);
+});
+
+it('filter TIDAK menampilkan karyawan yang belum setahun masa kerja', function () {
+    $instansi = Instansi::factory()->create();
+
+    JenisCuti::factory()->create([
+        'periode_kuota' => JenisCuti::PERIODE_SEMESTERAN,
+        'default_kuota' => 6,
+        'potong_kuota' => true,
+        'is_active' => true,
+    ]);
+
+    // Belum berhak, jadi ketiadaan barisnya WAJAR — menampilkannya sebagai
+    // "tertinggal" akan berbohong.
+    $baru = Karyawan::factory()->create([
+        'instansi_id' => $instansi->id,
+        'tanggal_bergabung' => today()->subMonths(3),
+    ]);
+
+    livewire(ListKaryawans::class)
+        ->filterTable('belum_punya_kuota_cuti')
+        ->assertCanNotSeeTableRecords([$baru]);
+});
+
+it('filter TIDAK menampilkan karyawan yang kuotanya sudah ada', function () {
+    $instansi = Instansi::factory()->create();
+
+    $jenis = JenisCuti::factory()->create([
+        'periode_kuota' => JenisCuti::PERIODE_SEMESTERAN,
+        'default_kuota' => 6,
+        'potong_kuota' => true,
+        'is_active' => true,
+    ]);
+
+    $karyawan = Karyawan::factory()->create([
+        'instansi_id' => $instansi->id,
+        'tanggal_bergabung' => today()->subYears(3),
+    ]);
+
+    foreach ([1, 2] as $semester) {
+        KuotaCuti::create([
+            'karyawan_id' => $karyawan->id,
+            'jenis_cuti_id' => $jenis->id,
+            'tahun' => today()->year,
+            'semester' => $semester,
+            'kuota' => 6,
+            'terpakai' => 0,
+        ]);
+    }
+
+    livewire(ListKaryawans::class)
+        ->filterTable('belum_punya_kuota_cuti')
+        ->assertCanNotSeeTableRecords([$karyawan]);
 });

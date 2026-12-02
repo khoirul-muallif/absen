@@ -16,6 +16,7 @@ use App\Models\HariLibur;
 use App\Models\Shift;
 use Carbon\Carbon;
 use App\Models\Concerns\MembersihkanBerkas;
+use App\Support\PemberiKuotaCuti;
 
 class Karyawan extends Authenticatable
 {
@@ -26,7 +27,7 @@ class Karyawan extends Authenticatable
     const TIPE_UMUM = 'umum';
 
     const TIPE_ROTASI = 'rotasi';
-    
+
     /**
      * Password awal untuk karyawan baru (import) dan untuk reset oleh admin.
      * Panjangnya TEPAT di batas min:8 milik AuthController::ubahPassword() —
@@ -380,6 +381,69 @@ class Karyawan extends Authenticatable
         }
 
         return $kandidat;
+    }
+
+    /**
+     * Karyawan aktif yang BERHAK kuota cuti periode ini tapi barisnya belum
+     * dibuat — langkah 4 prasyarat deploy yang tertinggal.
+     *
+     * BEDA dari scopeTidakBisaAbsenPada() di atas yang murni query: syarat
+     * "berhak" itu rumus masa kerja di PemberiKuotaCuti::hitungKuota(), dan
+     * menyalinnya ke SQL berarti rumusnya hidup di dua tempat. Scope ini
+     * menyaring KASAR di SQL (aktif, punya tanggal_bergabung, belum punya
+     * baris), lalu menyaring halus di PHP lewat hitungKuota() — satu-satunya
+     * tempat rumusnya ditulis.
+     *
+     * Harganya satu query tambahan plus aritmetika per karyawan yang lolos
+     * saringan kasar. Karyawan yang sudah punya baris tidak pernah sampai ke
+     * PHP.
+     *
+     * Karyawan yang belum setahun masa kerja TIDAK ikut: mereka memang belum
+     * berhak, dan menampilkannya sebagai "tertinggal" akan berbohong.
+     */
+    public function scopeBelumPunyaKuotaCuti($query, ?int $tahun = null, ?int $semester = null)
+    {
+        $tahun ??= today()->year;
+
+        $jenisBerkuota = JenisCuti::where('is_active', true)
+            ->where('potong_kuota', true)
+            ->get();
+
+        if ($jenisBerkuota->isEmpty()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $kandidat = static::query()
+            ->where('is_active', true)
+            ->whereNotNull('tanggal_bergabung')
+            ->get(['id', 'tanggal_bergabung']);
+
+        $tertinggal = [];
+
+        foreach ($kandidat as $karyawan) {
+            foreach ($jenisBerkuota as $jenis) {
+                $periode = $jenis->periode_kuota === JenisCuti::PERIODE_SEMESTERAN
+                    ? ($semester !== null ? [$semester] : [1, 2])
+                    : [0];
+
+                foreach ($periode as $sem) {
+                    $kuota = PemberiKuotaCuti::hitungKuota(
+                        $karyawan->tanggal_bergabung, $tahun, $sem, $jenis->default_kuota
+                    );
+
+                    if ($kuota === 0) {
+                        continue; // belum berhak — bukan tertinggal
+                    }
+
+                    if (KuotaCuti::untuk($karyawan->id, $jenis->id, $tahun, $sem) === null) {
+                        $tertinggal[] = $karyawan->id;
+                        break 2;
+                    }
+                }
+            }
+        }
+
+        return $query->whereIn('id', $tertinggal);
     }
 
 }

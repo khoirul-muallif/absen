@@ -193,6 +193,14 @@ class KaryawansTable
                     ->toggle()
                     ->query(fn ($query) => $query->tidakBisaAbsenPada())
                     ->indicator('Belum bisa absen hari ini'),
+                // Langkah 4 prasyarat deploy. Tanpa baris kuota, cuti tahunan
+                // tidak bisa disetujui sama sekali — dan admin baru tahu saat
+                // approve ditolak, satu per satu.
+                Filter::make('belum_punya_kuota_cuti')
+                    ->label('Belum punya kuota cuti tahun ini')
+                    ->toggle()
+                    ->query(fn ($query) => $query->belumPunyaKuotaCuti())
+                    ->indicator('Belum punya kuota cuti tahun ini'),
             ])
             ->recordActions([
                 ActionGroup::make([
