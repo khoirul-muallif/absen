@@ -962,6 +962,13 @@ it('filter lewat tenggat menampilkan pengajuan yang tanggalnya sudah lewat', fun
         'tanggal_baru' => today()->addDays(7),
     ]);
 
+    // booted() mengisi snapshot DARI JADWAL saat creating, jadi nilai yang
+    // diberikan lewat create() bisa dibuang diam-diam — itu yang bikin test
+    // bulk action hijau-palsu (2 Des). Dipastikan dulu sebelum assertion
+    // utamanya, supaya kalau fixture meleset yang merah baris ini.
+    expect($lewat->lewatTenggat())->toBeTrue()
+        ->and($belum->lewatTenggat())->toBeFalse();
+
     livewire(ListTukarJadwals::class)
         ->filterTable('lewat_tenggat')
         ->assertCanSeeTableRecords([$lewat])
@@ -969,11 +976,13 @@ it('filter lewat tenggat menampilkan pengajuan yang tanggalnya sudah lewat', fun
 });
 
 it('badge menu tidak menghitung pengajuan yang lewat tenggat', function () {
-    TukarJadwal::factory()->modePindah()->create([
+    $lewat = TukarJadwal::factory()->modePindah()->create([
         'status' => 'menunggu_admin',
         'tanggal_asal' => today()->subDays(3),
         'tanggal_baru' => today()->subDay(),
     ]);
+
+    expect($lewat->lewatTenggat())->toBeTrue();
 
     // Memasukkannya ke badge berarti menyuruh admin membuka sesuatu yang
     // approve-nya pasti ditolak.
@@ -985,14 +994,36 @@ it('kolom tenggat menandai pengajuan menunggu_rekan yang sudah lewat', function 
     // isPending() cuma menunggu_admin, sementara yang macet justru paling
     // sering menunggu_rekan — kolomnya sempat memakai itu dan diam untuk
     // seluruh kasus yang penting (terlihat di panel 2 Des).
-    $lewat = TukarJadwal::factory()->modeTukar()->create([
-        'status' => 'menunggu_rekan',
-        'tanggal_asal' => today()->subDays(4),
-        'tanggal_tujuan' => today()->subDays(4),
+    $instansi = \App\Models\Instansi::factory()->create();
+    $shift = \App\Models\Shift::factory()->create(['instansi_id' => $instansi->id]);
+    $a = \App\Models\Karyawan::factory()->rotasi()->create(['instansi_id' => $instansi->id]);
+    $b = \App\Models\Karyawan::factory()->rotasi()->create(['instansi_id' => $instansi->id]);
+
+    $tanggal = today()->subDays(4);
+
+    // modeTukar() membuat jadwalnya sendiri tanpa tanggal, dan booted()
+    // mengambil tanggal DARI JADWAL itu — jadi snapshot yang diberikan
+    // lewat create() dibuang. Jadwalnya yang harus bertanggal lampau.
+    $jadwalA = \App\Models\Jadwal::factory()->create([
+        'karyawan_id' => $a->id, 'shift_id' => $shift->id, 'tanggal' => $tanggal,
+    ]);
+    $jadwalB = \App\Models\Jadwal::factory()->create([
+        'karyawan_id' => $b->id, 'shift_id' => $shift->id, 'tanggal' => $tanggal,
     ]);
 
+    $lewat = TukarJadwal::create([
+        'jadwal_id' => $jadwalA->id,
+        'jadwal_tujuan_id' => $jadwalB->id,
+        'alasan' => 'uji',
+        'status' => 'menunggu_rekan',
+    ]);
+
+    expect($lewat->lewatTenggat())->toBeTrue();
+
+    // assertSee tidak cukup: "Lewat tenggat" juga nama filter di panel
+    // atas, jadi test ini sempat hijau tanpa kolomnya terisi sama sekali.
     livewire(ListTukarJadwals::class)
-        ->assertSee('Lewat tenggat');
+        ->assertTableColumnStateSet('tenggat', 'Lewat tenggat', $lewat);
 });
 
 it('bulk batalkan lewat tenggat hanya menyentuh yang sudah lewat', function () {
