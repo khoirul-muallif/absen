@@ -39,7 +39,34 @@ class HariLibursTable
                 IconColumn::make('is_cuti_bersama')
                     ->label('Cuti bersama')
                     ->boolean()
-                    ->tooltip('Penanda saja — belum dibedakan dari libur nasional oleh generator jadwal maupun rekap harian.'),
+                    ->tooltip('Cuti bersama TIDAK meliburkan — karyawan tetap masuk, yang ingin libur mengajukan cuti biasa. Generator jadwal dan rekap harian melewatinya (scope meliburkan()).'),
+                TextColumn::make('perlu_diterapkan')
+                    ->label('Jadwal')
+                    ->badge()
+                    // Dihitung lewat TerapkanHariLibur yang sama dengan
+                    // tombolnya, BUKAN query agregat sendiri. Agregat
+                    // berarti menyalin empat aturan penyaringan ke SQL,
+                    // dan begitu aturannya berubah di satu tempat kolom
+                    // ini diam-diam berbohong — duplikasi yang sama
+                    // dengan yang dicatat runbook soal backfill KuotaCuti.
+                    //
+                    // Harganya dua query per baris. Dibatasi ke tanggal
+                    // yang belum lewat: hari libur lampau tidak bisa
+                    // ditindaklanjuti lagi, jadi tidak perlu dihitung.
+                    ->state(function ($record): ?string {
+                        if ($record->is_cuti_bersama || $record->tanggal->isPast()) {
+                            return null;
+                        }
+
+                        $jumlah = TerapkanHariLibur::untuk($record, dryRun: true)->diubah;
+
+                        return $jumlah > 0 ? "{$jumlah} perlu diterapkan" : 'Sudah diterapkan';
+                    })
+                    ->color(fn (?string $state): string => $state === 'Sudah diterapkan' ? 'success' : 'warning')
+                    ->placeholder('—')
+                    ->tooltip(fn ($record): ?string => $record->is_cuti_bersama
+                        ? 'Cuti bersama tidak meliburkan, jadi tidak ada yang perlu diterapkan.'
+                        : ($record->tanggal->isPast() ? 'Tanggal sudah lewat.' : null)),
                 TextColumn::make('instansi.nama')
                     ->label('Instansi')
                     ->searchable()

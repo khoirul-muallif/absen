@@ -12,6 +12,9 @@ use App\Filament\Resources\HariLiburs\Pages\ListHariLiburs;
 use App\Filament\Resources\HariLiburs\Pages\ViewHariLibur;
 use App\Models\HariLibur;
 use App\Models\Instansi;
+use App\Models\Jadwal;
+use App\Models\Karyawan;
+use App\Models\Shift;
 
 use function Pest\Livewire\livewire;
 
@@ -266,4 +269,54 @@ it('catatan cuti bersama di View sesuai kebijakan terkini (bukan klaim usang)', 
     livewire(ViewHariLibur::class, ['record' => $hariLibur->getRouteKey()])
         ->assertDontSee('Penyesuaian belum dikerjakan')
         ->assertSee('tetap masuk');
+});
+
+it('menandai hari libur mendatang yang jadwalnya belum diterapkan', function () {
+    $instansi = Instansi::factory()->create();
+    $shift = Shift::factory()->create(['instansi_id' => $instansi->id]);
+    $karyawan = Karyawan::factory()->create(['instansi_id' => $instansi->id]);
+
+    $libur = HariLibur::create([
+        'instansi_id' => $instansi->id,
+        'tanggal' => today()->addDays(10),
+        'nama' => 'HUT RI',
+        'is_cuti_bersama' => false,
+    ]);
+
+    Jadwal::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $shift->id,
+        'tanggal' => today()->addDays(10),
+        'jenis' => Jadwal::JENIS_REGULER,
+        'sumber' => 'generate',
+    ]);
+
+    livewire(ListHariLiburs::class)
+        ->assertSee('1 perlu diterapkan');
+});
+
+it('tidak menghitung hari libur yang tanggalnya sudah lewat', function () {
+    $instansi = Instansi::factory()->create();
+    $shift = Shift::factory()->create(['instansi_id' => $instansi->id]);
+    $karyawan = Karyawan::factory()->create(['instansi_id' => $instansi->id]);
+
+    HariLibur::create([
+        'instansi_id' => $instansi->id,
+        'tanggal' => today()->subDays(10),
+        'nama' => 'Libur Lampau',
+        'is_cuti_bersama' => false,
+    ]);
+
+    Jadwal::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $shift->id,
+        'tanggal' => today()->subDays(10),
+        'jenis' => Jadwal::JENIS_REGULER,
+        'sumber' => 'generate',
+    ]);
+
+    // Tidak bisa ditindaklanjuti lagi, jadi tidak dihitung — dan tabel
+    // berisi hari libur bertahun-tahun tidak membayar query untuk itu.
+    livewire(ListHariLiburs::class)
+        ->assertDontSee('perlu diterapkan');
 });
