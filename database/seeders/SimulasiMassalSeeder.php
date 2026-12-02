@@ -201,7 +201,7 @@ class SimulasiMassalSeeder extends Seeder
         if ($cutiBerhasil < $dapatCuti->count()) {
             $this->command->warn('  Sebagian cuti ditolak — biasanya karyawan belum berhak (masa kerja kurang dari setahun) atau kuota periodenya habis. Itu wajar dan memang ada di data nyata.');
         }
-        
+
         // ── 3b. TukarJadwal dalam berbagai keadaan ──
         //
         // Modul dengan percabangan terbanyak di sistem ini — dua mode, lima
@@ -239,20 +239,28 @@ class SimulasiMassalSeeder extends Seeder
                     continue;
                 }
 
-                $tanggal = today()->addDays($k['offset']);
+                // Rotasi punya hari libur di siklusnya, jadi satu tanggal tetap
+                // sering meleset untuk salah satu pihak — itu sebabnya kasus
+                // menunggu_admin tidak pernah terbentuk (terlihat 2 Des).
+                // Dicari tanggal pertama yang KEDUANYA punya jadwal kerja.
+                $jadwalPengaju = null;
+                $jadwalTujuan = null;
 
-                $jadwalPengaju = Jadwal::where('karyawan_id', $pengaju->id)
-                    ->whereDate('tanggal', $tanggal)
-                    ->whereNotNull('shift_id')
-                    ->first();
+                foreach (range(0, 9) as $geser) {
+                    $coba = today()->addDays($k['offset'] + ($k['offset'] < 0 ? -$geser : $geser));
 
-                $jadwalTujuan = Jadwal::where('karyawan_id', $tujuan->id)
-                    ->whereDate('tanggal', $tanggal)
-                    ->whereNotNull('shift_id')
-                    ->first();
+                    $a = Jadwal::where('karyawan_id', $pengaju->id)
+                        ->whereDate('tanggal', $coba)->whereNotNull('shift_id')->first();
+                    $b = Jadwal::where('karyawan_id', $tujuan->id)
+                        ->whereDate('tanggal', $coba)->whereNotNull('shift_id')->first();
 
-                // Rotasi bisa sedang libur di tanggal itu — lewati saja,
-                // kasusnya tetap terwakili unit lain.
+                    if ($a && $b) {
+                        $jadwalPengaju = $a;
+                        $jadwalTujuan = $b;
+                        break;
+                    }
+                }
+
                 if (! $jadwalPengaju || ! $jadwalTujuan) {
                     continue;
                 }

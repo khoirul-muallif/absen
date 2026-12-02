@@ -994,3 +994,45 @@ it('kolom tenggat menandai pengajuan menunggu_rekan yang sudah lewat', function 
     livewire(ListTukarJadwals::class)
         ->assertSee('Lewat tenggat');
 });
+
+it('bulk batalkan lewat tenggat hanya menyentuh yang sudah lewat', function () {
+    $instansi = \App\Models\Instansi::factory()->create();
+    $shift = \App\Models\Shift::factory()->create(['instansi_id' => $instansi->id]);
+
+    // Snapshot tanggal_asal/tanggal_tujuan diisi booted() DARI JADWAL saat
+    // creating, jadi memberikannya lewat create() tidak berpengaruh —
+    // jadwalnya yang harus bertanggal lampau.
+    $buat = function (\Carbon\Carbon $tanggal) use ($instansi, $shift) {
+        $a = \App\Models\Karyawan::factory()->rotasi()->create(['instansi_id' => $instansi->id]);
+        $b = \App\Models\Karyawan::factory()->rotasi()->create(['instansi_id' => $instansi->id]);
+
+        $jadwalA = \App\Models\Jadwal::factory()->create([
+            'karyawan_id' => $a->id, 'shift_id' => $shift->id, 'tanggal' => $tanggal,
+        ]);
+        $jadwalB = \App\Models\Jadwal::factory()->create([
+            'karyawan_id' => $b->id, 'shift_id' => $shift->id, 'tanggal' => $tanggal,
+        ]);
+
+        return TukarJadwal::create([
+            'jadwal_id' => $jadwalA->id,
+            'jadwal_tujuan_id' => $jadwalB->id,
+            'alasan' => 'uji',
+            'status' => 'menunggu_rekan',
+        ]);
+    };
+
+    $lewat = $buat(today()->subDays(4));
+    $belum = $buat(today()->addDays(10));
+
+    expect($lewat->lewatTenggat())->toBeTrue()
+        ->and($belum->lewatTenggat())->toBeFalse();
+
+    // Admin mungkin mencentang semua baris di halaman tanpa memeriksa
+    // satu per satu — yang belum lewat tenggat harus selamat.
+    livewire(ListTukarJadwals::class)
+        ->callTableBulkAction('batalkanLewatTenggat', [$lewat, $belum], ['catatan' => 'uji'])
+        ->assertHasNoTableBulkActionErrors();
+
+    expect($lewat->fresh()->status)->toBe('rejected')
+        ->and($belum->fresh()->status)->toBe('menunggu_rekan');
+});

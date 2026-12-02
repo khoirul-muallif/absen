@@ -16,6 +16,8 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Filament\Tables\Filters\Filter;
 use Illuminate\Database\Eloquent\Builder;
+use Filament\Actions\BulkAction;
+use Illuminate\Database\Eloquent\Collection;
 
 class TukarJadwalsTable
 {
@@ -248,6 +250,45 @@ class TukarJadwalsTable
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
+                    BulkAction::make('batalkanLewatTenggat')
+                        ->label('Batalkan yang lewat tenggat')
+                        ->icon('heroicon-o-clock')
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->modalHeading('Batalkan pengajuan yang lewat tenggat?')
+                        ->modalDescription('Hanya baris terpilih yang masih pending DAN tanggalnya sudah lewat yang dibatalkan. Jadwal tidak berubah sama sekali — menunggu_rekan murni status, tidak ada yang perlu dikembalikan.')
+                        ->schema([
+                            Textarea::make('catatan')
+                                ->label('Alasan pembatalan')
+                                ->default('Tanggal pengajuan sudah terlewat tanpa respon rekan.')
+                                ->required(),
+                        ])
+                        ->action(function (Collection $records, array $data) {
+                            $dibatalkan = 0;
+                            $dilewati = 0;
+
+                            foreach ($records as $record) {
+                                // Yang belum lewat tenggat TIDAK disentuh walau
+                                // ikut tercentang — admin mungkin memilih semua
+                                // baris di halaman tanpa memeriksa satu per satu.
+                                if (! $record->butuhResponRekan() || ! $record->lewatTenggat()) {
+                                    $dilewati++;
+
+                                    continue;
+                                }
+
+                                $record->batalkanOlehAdmin(auth()->user(), $data['catatan']);
+                                $dibatalkan++;
+                            }
+
+                            Notification::make()
+                                ->title("{$dibatalkan} pengajuan dibatalkan")
+                                ->body($dilewati > 0
+                                    ? "{$dilewati} baris dilewati karena belum lewat tenggat atau bukan menunggu rekan."
+                                    : null)
+                                ->color($dibatalkan > 0 ? 'success' : 'warning')
+                                ->send();
+                        }),
                 ]),
             ]);
     }
