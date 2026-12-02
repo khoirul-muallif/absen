@@ -3,6 +3,98 @@
 > History detail per-fase. **Jangan upload file ini ke chat baru** — cukup dibuka lokal, atau minta Claude baca kalau lagi butuh nelusurin keputusan/bug lama. Ringkasan status terkini ada di `PROJECT_CONTEXT.md`.
 
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
+---
+## fase 102: kalender menampilkan apa yang benar-benar terjadi
+
+Commit `7a89d11`, `38bffd7`. Sisi FE di repo frontend (`03b1a9c`,
+`f635655`).
+
+### Dua entri legenda yang tidak pernah berfungsi
+
+`/api/jadwal/saya` menyaring `whereNotIn('jenis', [CUTI, DINAS])`.
+Docblock-nya menyebut alasannya: "sumber picker jadwal_id di form Tukar
+Jadwal". Benar untuk pemakai itu — cuti yang sudah disetujui tidak bisa
+ditukar.
+
+Lalu JadwalScreen memakai endpoint yang sama, dan ikut kehilangan
+keduanya. Karyawan tidak bisa melihat cutinya sendiri di kalender,
+padahal itu tempat paling wajar untuk melihatnya. Dan dua dari lima entri
+legenda ("Cuti", "Dinas") tidak pernah bisa muncul sejak awal.
+
+Terlihat 1 Des 2026 saat menguji hal lain: cuti approved tanggal 10
+tampil sebagai tanggal kosong tanpa titik sama sekali, tidak terbedakan
+dari hari di luar bulan.
+
+**Endpoint yang melayani dua kebutuhan akan melayani salah satunya dengan
+buruk.** Pola yang sama dengan `Artisan::output()` yang melayani terminal
+dan panel sekaligus (fase 97).
+
+Filternya dicabut; aturan "apa yang bisa ditukar" pindah ke
+`TukarJadwalFormScreen._asalValidPredicate()`, tempat aturan TukarJadwal
+memang berada. `rekan()` TIDAK ikut dicabut — di sana tidak ada kebutuhan
+kedua, dan test yang mengunci filternya sekarang jadi penjaga bahwa
+pencabutan ini tidak merembet.
+
+### Satu field, bukan dua yang artinya beda tipis
+
+Kolom `jadwals.libur_nasional` menandai BARIS LIBUR (fase 95). Karyawan
+IGD/ICU yang polanya `berlaku_saat_libur_nasional = true` masuk kerja di
+tanggal merah, dan baris `piket` mereka bernilai `false` — benar menurut
+arti kolomnya, tapi berarti **tidak ada yang memberi tahu mereka bahwa
+mereka masuk di hari libur**. Informasi yang biasanya berhubungan dengan
+kompensasi.
+
+Jalan yang jelas adalah menambah field kedua. Tapi itu menghasilkan dua
+nama bersebelahan di response yang sama — `libur_nasional` dan sesuatu
+seperti `tanggal_libur_nasional` — yang artinya beda tipis dan mudah
+tertukar. Persis jenis kebingungan yang baru dibersihkan dua hari
+sebelumnya saat `is_tahunan` dibuang (fase 100), dan di sana biayanya
+sudah jauh lebih besar karena telanjur dipakai berbulan-bulan.
+
+Jadi diganti, bukan ditambah. Satu field `tanggal_libur_nasional`
+menjawab "TANGGAL ini libur nasional?", dan FE menurunkan dua keadaan
+darinya:
+
+- `liburNasionalSaya` = tanggalnya libur nasional DAN barisnya libur
+- `masukDiTanggalMerah` = tanggalnya libur nasional DAN barisnya bukan
+
+Ternyata lebih murah dari menambah: `format()` berhenti membaca kolomnya
+dan cukup membaca peta `hari_liburs` yang sudah dimuat untuk nama
+liburnya.
+
+**Kolom `jadwals.libur_nasional` TIDAK berubah artinya.** Generator,
+backfill, dan test fase 95 tetap seperti sebelumnya. Yang berubah hanya
+bentuk response.
+
+### Satu perubahan perilaku yang disengaja
+
+Sumber `tanggal_libur_nasional` adalah `hari_liburs`, bukan kolom
+`jadwals`. Kalau admin menghapus baris hari libur sesudah jadwal
+digenerate, dulu response tetap bilang `libur_nasional = true` dengan
+`nama_libur = null`; sekarang bilang `false`.
+
+Lebih benar — `hari_liburs` memang otoritatif, dan itu alasan yang sama
+yang dipakai `BackfillLiburNasionalJadwal` (fase 95) saat memilih sumber.
+
+### Sisi FE
+
+Cincin oranye di kalender sekarang menandai TANGGALNYA, jadi muncul untuk
+kedua keadaan. Yang membedakan warna titik di dalamnya — abu-abu untuk
+libur, hijau tua untuk piket — dan teks di kartu detail.
+
+Cincin dipilih alih-alih warna keenam karena warna dipetakan dari `jenis`
+dan legenda mengikuti daftar yang sama: warna baru berarti
+`_jenisDisplay()` harus menerima sesuatu yang bukan jenis.
+
+### Catatan
+
+Endpoint ini punya test sejak lama, tapi `libur_nasional` di response
+tidak pernah dikunci satu pun — penggantiannya lolos tanpa ada yang
+merah. Dua test baru menutupnya, termasuk kasus piket di tanggal merah
+yang jadi inti fase ini.
+
+834 test, 2372 assertions. Daftar "Belum dibuat" di `todo-fr.md` kosong
+untuk pertama kalinya.
 
 ---
 ## fase 101: jalan untuk memberikan kuota cuti
