@@ -4,7 +4,7 @@
 > file ini tetep pendek dan gampang di-scan. Detail alasan/histori tetap di
 > CHANGELOG.md, bukan di sini.
 
-**Terakhir dibersihkan:** 1 Desember 2026 (setelah fase 101)
+**Terakhir dibersihkan:** 2 Desember 2026 (setelah fase 101)
 
 ## Posisi sekarang
 
@@ -24,10 +24,11 @@ Jadi untuk rotasi, punya baris `karyawan_pola_rotasis` belum cukup:
    disetujui, karena ketiadaan baris berarti belum berhak. Diulang tiap
    awal periode, bukan sekali saja.
 
-Karyawan yang tertinggal di langkah 2 atau 3 bisa dilihat lewat filter
-"Belum bisa absen hari ini" di tabel karyawan (fase 91), dan jumlahnya
-ikut muncul di notifikasi setelah import. Untuk langkah 4 belum ada
-penanda serupa — yang ketahuan cuma saat approve ditolak.
+Karyawan yang tertinggal di langkah 2, 3, atau 4 bisa dilihat lewat
+filter di tabel karyawan: "Belum bisa absen hari ini" (fase 91) untuk
+langkah 2-3, dan "Belum punya kuota cuti tahun ini" (2 Des 2026) untuk
+langkah 4. Jumlah yang belum bisa absen juga muncul di notifikasi setelah
+import.
 
 Sisa pekerjaan: satu menunggu masukan pihak RS, dua catatan saat deploy,
 dan empat catatan kecil di Lain-lain. Tidak ada lagi yang berukuran satu
@@ -99,15 +100,4 @@ sesi sendiri, dan tidak ada yang bisa digarap sambil lalu.
       salah menyebut baris libur mingguan yang jatuh di tanggal merah.
       Tidak merusak data. Dicatat 30 Nov 2026, lingkup diperbaiki 2 Des.
 
-
-- [ ] **Langkah 4 deploy tidak punya penanda "siapa yang tertinggal"** —
-      langkah 2 dan 3 punya filter "Belum bisa absen hari ini" di tabel
-      karyawan (fase 91). Untuk kuota cuti tidak ada apa-apa: admin baru
-      tahu ada yang terlewat saat approve ditolak, satu per satu.
-
-      Kandidat: filter "Belum punya kuota cuti periode ini", atau angka
-      di notifikasi setelah "Berikan Kuota Otomatis" yang menyebut berapa
-      karyawan masih tanpa baris. Yang kedua lebih murah dan sudah
-      setengah ada — `belumBerhak` sudah dihitung, tinggal dibedakan dari
-      "belum berhak" yang memang wajar. Dicatat 1 Des 2026.
 
