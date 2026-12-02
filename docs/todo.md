@@ -88,20 +88,28 @@ sesi sendiri, dan tidak ada yang bisa digarap sambil lalu.
       Dua dokumen, dua arti, ditulis di hari yang sama. Jadi dua baris
       identik bisa berbeda nilai tergantung mana yang jalan duluan.
 
-      Belum merugikan: belum ada laporan yang membaca kolom ini, dan
-      jejak fase 96 benar di kedua tafsir. Taruhannya naik begitu ada
-      yang membacanya. Dicatat 30 Nov 2026.
+      LINGKUPNYA MENYEMPIT setelah fase 102: API tidak lagi membaca kolom
+      ini (`tanggal_libur_nasional` dibaca dari `hari_liburs`). Yang masih
+      membacanya tiga tempat, semuanya di panel admin TukarJadwal:
+      `Jadwal::namaLiburNasional()`/`jejakLiburNasional()` untuk jejak saat
+      approve, `TukarJadwal::liburNasionalYangTerdampak()` untuk peringatan
+      di modal, dan label "Libur Nasional" di kalender form admin.
 
-- [ ] **Hari libur dummy kurang berguna untuk dilihat** —
-      `HariLiburSeeder` sekarang memakai tanggal relatif (`today()-20`
-      dan `today()+25`), perbaikan dari tanggal tetap 2026 yang sudah
-      usang. Tapi offset tetap tidak bisa menjamin tanggalnya jatuh di
-      hari kerja: 1 Des 2026 menghasilkan 11 Nov (lampau, Rabu — bagus)
-      dan 26 Des (Sabtu — karyawan umum sudah libur mingguan di sana,
-      jadi tidak terlihat bedanya).
+      Akibat terburuknya: peringatan di modal approval melewatkan atau
+      salah menyebut baris libur mingguan yang jatuh di tanggal merah.
+      Tidak merusak data. Dicatat 30 Nov 2026, lingkup diperbaiki 2 Des.
 
-      Kalau mau yang mendatang selalu terlihat, cari hari kerja terdekat
-      dari offset, bukan offset mentah. Dicatat 1 Des 2026.
+- [ ] **Tidak ada libur nasional MENDATANG di data dummy** —
+      `HariLiburSeeder` punya dua baris: libur nasional 20 hari lalu, dan
+      cuti bersama 25 hari ke depan. Cuti bersama tidak meliburkan siapa
+      pun (kebijakan RS), jadi tidak ada libur nasional di masa depan
+      yang bisa dilihat — itu sebabnya peringatan libur nasional di
+      TukarJadwal (fase 102) harus diuji dengan tanggal buatan lewat
+      tinker.
+
+      Tambahkan baris ketiga: libur nasional mendatang yang jatuh di hari
+      kerja. Offset tetap tidak menjamin itu, jadi perlu mencari hari
+      kerja terdekat. Dicatat 1 Des 2026, diperbaiki 2 Des.
 
 - [ ] **Langkah 4 deploy tidak punya penanda "siapa yang tertinggal"** —
       langkah 2 dan 3 punya filter "Belum bisa absen hari ini" di tabel
@@ -114,3 +122,17 @@ sesi sendiri, dan tidak ada yang bisa digarap sambil lalu.
       setengah ada — `belumBerhak` sudah dihitung, tinggal dibedakan dari
       "belum berhak" yang memang wajar. Dicatat 1 Des 2026.
 
+- [ ] **Tidak ada penanda di daftar Hari Libur bahwa suatu tanggal masih
+      punya jadwal terdampak** — tombol "Terapkan ke Jadwal" (fase 103)
+      ada di tiap baris, tapi admin baru tahu perlu menekannya kalau
+      membuka form saat membuat atau halaman View. Hari libur yang
+      diimpor atau dibuat admin lain bisa tertinggal tanpa ada yang
+      melihat.
+
+      Kandidat: kolom atau badge yang menghitung jadwal kerja terdampak.
+      Tapi itu query per baris — N+1 untuk tabel yang bertambah tiap
+      tahun. Mungkin lebih murah: indikator hanya untuk tanggal yang
+      belum lewat.
+
+      Bentuk yang sama dengan "langkah 4 deploy tidak punya penanda"
+      di atas. Dicatat 2 Des 2026.

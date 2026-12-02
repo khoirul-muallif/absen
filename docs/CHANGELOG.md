@@ -3,6 +3,86 @@
 > History detail per-fase. **Jangan upload file ini ke chat baru** — cukup dibuka lokal, atau minta Claude baca kalau lagi butuh nelusurin keputusan/bug lama. Ringkasan status terkini ada di `PROJECT_CONTEXT.md`.
 
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
+
+---
+## fase 103: alat untuk peringatan yang sudah lama ada
+
+Commit `e065e68`.
+
+### Peringatan yang menunjuk jalan buntu
+
+`HariLiburForm` punya Placeholder yang menghitung berapa jadwal kerja
+terdampak dan memperingatkan bahwa menyimpan hari libur tidak
+mengubahnya. `HariLiburInfolist` punya seksi "Dampak ke Modul Lain"
+dengan hitungan yang sama. Dua tempat, ditulis dengan sadar — keputusan
+desainnya memang "admin diberi tahu, lalu membereskannya sendiri".
+
+Keduanya menyuruh "jalankan ulang generator jadwal". Untuk karyawan
+UMUM itu tidak melakukan apa-apa: `GenerateJadwalBulanan` tidak punya
+`--overwrite-generate`, jadi semua baris yang sudah ada dilewati.
+Terbukti 2 Des 2026 — admin menambah hari libur lalu menjalankan
+generator: 992 dilewati, nol berubah.
+
+Yang tersisa cuma mengubah baris satu per satu di menu Jadwal, untuk
+semua karyawan umum di tanggal itu.
+
+Pola yang berulang hari ini: pesan yang menunjuk ke jalan keluar yang
+tidak ada. Sama dengan `afterApprove()` yang menunjuk menu Kuota Cuti
+sebelum menunya mengenal semester (fase 101), dan legenda kalender yang
+menjanjikan dua warna yang tidak pernah muncul (fase 102).
+
+### Alatnya, bukan hook
+
+Pilihan yang sempat dipertimbangkan: hook di `HariLibur::created` yang
+menyinkronkan otomatis, mengikuti pola `Cuti::afterApprove()`.
+
+Ditolak. Keputusan "admin yang memutuskan kapan" sudah diambil dan masuk
+akal — menerapkan hari libur mengubah jadwal puluhan orang, dan itu bukan
+efek samping yang pantas terjadi diam-diam saat menyimpan form. Yang
+kurang alatnya, bukan otomatisasinya.
+
+Dan hook penghapusan punya masalahnya sendiri: baris yang sudah jadi
+libur kehilangan `shift_id`, jadi mengembalikannya berarti menghitung
+ulang dari `KaryawanShift` atau pola rotasi — generate ulang satu
+tanggal, bentuk yang berbeda dari penerapan.
+
+### Empat golongan yang tidak disentuh
+
+- **Sudah berjenis libur** — termasuk libur mingguan yang kebetulan jatuh
+  di tanggal itu.
+- **Cuti dan dinas yang sudah disetujui.** Ini yang hampir terlewat:
+  barisnya bersumber `generate` karena disinkronkan
+  `Cuti::afterApprove()`, jadi lolos saringan manual. Menimpanya
+  menghapus cuti dari jadwal sementara `KuotaCuti.terpakai` sudah
+  terlanjur dipotong — cutinya hilang, kuotanya tetap habis.
+- **Karyawan yang polanya `berlaku_saat_libur_nasional = true`** — IGD
+  dan ICU memang masuk di tanggal merah.
+- **Baris `manual`** — hasil TukarJadwal yang sudah disetujui, atau input
+  admin. Berlaku untuk karyawan umum juga: mode Pindah menghasilkan baris
+  manual, jadi menimpanya membatalkan pemindahan yang sudah disetujui.
+
+### Daftar nama hanya untuk yang perlu ditindaklanjuti
+
+Versi pertama mendaftar nama untuk ketiga golongan yang dilewati.
+Hasilnya di data nyata: 60 nama "tetap masuk" memenuhi layar dan
+notifikasinya terpotong.
+
+"Tetap masuk karena polanya" bukan anomali — itu perilaku normal unit
+24 jam, dan tidak ada yang bisa dilakukan admin dengan daftar itu. Cukup
+angkanya. Yang didaftar namanya hanya cuti/dinas dan manual, dua golongan
+yang mungkin perlu diperiksa karena keduanya keputusan yang pernah
+diambil seseorang. Dibatasi 15, mengikuti pola `daftarDitolak()` di bulk
+action assignment.
+
+### Catatan
+
+Dua peringatan lama sekarang menunjuk ke tombol ini. Tapi admin baru tahu
+perlu menekannya kalau membuka form atau halaman View — tidak ada penanda
+di daftar Hari Libur bahwa suatu tanggal masih punya jadwal terdampak.
+Dicatat di `todo.md`.
+
+Delapan test untuk `TerapkanHariLibur`. 842 test, 2396 assertions.
+
 ---
 ## fase 102: kalender menampilkan apa yang benar-benar terjadi
 
