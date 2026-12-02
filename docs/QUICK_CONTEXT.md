@@ -7,7 +7,7 @@
 > Rekap per sesi ada di `docs/status-dd-mm-yy.md` (repo frontend) — file paling baru berisi commit sesi itu, item terbuka, dan langkah berikutnya. Lampirkan yang terbaru di awal sesi kerja, lebih ringkas daripada baca ulang CHANGELOG.
 > Task aktif ada di `todo.md` — tempel bareng file ini kalau mulai sesi kerja baru.
 
-**Update terakhir:** 05 November 2026
+**Update terakhir:** 2 Desember 2026.
 
 ## Ringkasan
 Aplikasi absensi karyawan — Laravel + Filament (admin panel) + REST API (Sanctum) untuk mobile app. Studi kasus: RSU Banyumanik 2. Fitur: absensi QR + geolocation + face snapshot, manajemen shift, cuti/izin/lembur/dinas dengan approval workflow, tukar jadwal, hari libur, toleransi keterlambatan (harian/akumulasi bulanan), karyawan umum vs rotasi + generator jadwal rotasi otomatis, laporan presensi admin (Harian/Bulanan/Pelanggaran, Excel+PDF).
@@ -79,7 +79,7 @@ baru:
   happy path yang ke-test. Contoh yang sudah benar ditest: Cuti/Dinas
   approved sync ke Absensi & Jadwal, TukarJadwal cek bentrok Cuti/Dinas.
 
-### Empat pola bug di TEST-nya sendiri (sudah kejadian, jangan diulang)
+### Lima pola bug di TEST-nya sendiri (sudah kejadian, jangan diulang)
 - **Modal Filament tidak terjangkau alat uji.** `callAction()` menolak
   action yang `hidden()`, `callMountedAction()` menolaknya diam-diam, dan
   body modal tidak pernah masuk ke `->html()` sehingga `assertSee()` tidak
@@ -117,6 +117,15 @@ baru:
   guard di ViewCuti/ViewDinas/ViewTukarJadwal lolos sampai fase 25. Kalau
   nambah guard di tabel, tambahkan test halaman View-nya juga.
 
+- **`assertSee()` menemukan teks di tempat lain.** `assertSee('Lewat
+  tenggat')` lolos karena teks itu juga nama filter di panel atas — kolom
+  yang diuji tidak pernah terisi. Teks pendek yang kebetulan dipakai di
+  label, tooltip, atau filter membuat assertSee menjawab pertanyaan yang
+  berbeda dari yang dimaksud. Untuk nilai kolom pakai
+  `assertTableColumnStateSet(kolom, nilai, record)` yang memeriksa baris
+  tertentu; assertSee hanya untuk teks yang benar-benar unik di halaman.
+  Ditemukan 2 Des 2026.
+
 ## Known Gap Aktif
 1. Review UX 17 Filament Resource SUDAH selesai (fase 25-36).
 2. `Karyawan.role` vs sistem approval — belum ditelisik mendalam apakah ada celah kalau nanti ada API approve dari sisi karyawan (lihat PROJECT_CONTEXT.md Known Gap Struktural).
@@ -148,3 +157,4 @@ php artisan jadwal:generate-rotasi {bulan} {tahun}
 php artisan karyawan:cek-tipe-jadwal
 php artisan db:seed --class=SimulasiMassalSeeder
 ```
+
