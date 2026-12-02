@@ -295,3 +295,59 @@ it('menolak request jadwal rekan tanpa tanggal', function () {
 
     $this->getJson('/api/jadwal/rekan')->assertStatus(422);
 });
+
+it('menandai tanggal libur nasional walau barisnya piket, bukan libur', function () {
+    // Inti perubahan 2 Des 2026: karyawan rotasi dengan pola
+    // berlaku_saat_libur_nasional masuk kerja di tanggal merah. Kolom
+    // jadwals.libur_nasional bernilai FALSE untuk baris itu (benar menurut
+    // fase 95 — kolom menandai baris libur), jadi dulu tidak ada yang
+    // memberi tahu dia.
+    $karyawan = Karyawan::factory()->create(['instansi_id' => $this->instansi->id]);
+    $tanggal = today()->addDays(3);
+
+    \App\Models\HariLibur::create([
+        'instansi_id' => $this->instansi->id,
+        'tanggal' => $tanggal->toDateString(),
+        'nama' => 'HUT RI',
+        'is_cuti_bersama' => false,
+    ]);
+
+    Jadwal::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $this->shift->id,
+        'tanggal' => $tanggal,
+        'jenis' => Jadwal::JENIS_PIKET,
+        'libur_nasional' => false, // benar: barisnya bukan baris libur
+    ]);
+
+    loginSebagai($karyawan);
+
+    $response = $this->getJson('/api/jadwal/saya?'.http_build_query([
+        'tanggal_mulai' => today()->toDateString(),
+        'tanggal_selesai' => today()->addDays(10)->toDateString(),
+    ]))->assertOk();
+
+    expect($response->json('data.records.0.tanggal_libur_nasional'))->toBeTrue()
+        ->and($response->json('data.records.0.nama_libur'))->toBe('HUT RI')
+        ->and($response->json('data.records.0.jenis'))->toBe('piket');
+});
+
+it('tanggal biasa tidak ditandai libur nasional', function () {
+    $karyawan = Karyawan::factory()->create(['instansi_id' => $this->instansi->id]);
+
+    Jadwal::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $this->shift->id,
+        'tanggal' => today()->addDays(3),
+    ]);
+
+    loginSebagai($karyawan);
+
+    $response = $this->getJson('/api/jadwal/saya?'.http_build_query([
+        'tanggal_mulai' => today()->toDateString(),
+        'tanggal_selesai' => today()->addDays(10)->toDateString(),
+    ]))->assertOk();
+
+    expect($response->json('data.records.0.tanggal_libur_nasional'))->toBeFalse()
+        ->and($response->json('data.records.0.nama_libur'))->toBeNull();
+});

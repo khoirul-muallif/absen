@@ -158,21 +158,34 @@ class JadwalController extends Controller
         array $petaLiburNasional = [],
         bool $sertakanKaryawan = false
     ): array {
-        // libur_nasional dibaca dari kolomnya sendiri (fase 95), BUKAN dari
-        // ada/tidaknya tanggal ini di peta: karyawan rotasi dengan pola
-        // berlaku_saat_libur_nasional tetap piket di tanggal libur nasional,
-        // dan barisnya memang bukan libur nasional. Peta cuma sumber NAMA.
-        $liburNasional = (bool) $j->libur_nasional;
+        // SATU field untuk tanggalnya, bukan dua yang artinya beda tipis
+        // (diputuskan 2 Des 2026). Sebelumnya `libur_nasional` dikirim dari
+        // kolom jadwals.libur_nasional, yang menandai BARIS LIBUR (fase 95)
+        // — jadi karyawan rotasi yang piket di tanggal merah mendapat false,
+        // dan tidak ada yang memberi tahu dia bahwa dia masuk di hari libur.
+        //
+        // Sekarang field ini menjawab "TANGGAL ini libur nasional?", apa pun
+        // jenis barisnya. FE menurunkan dua keadaan darinya:
+        //   libur nasional saya   = tanggal_libur_nasional && jenis == libur
+        //   masuk di tanggal merah = tanggal_libur_nasional && jenis != libur
+        //
+        // Kolom jadwals.libur_nasional TIDAK berubah artinya — generator dan
+        // test fase 95 tetap seperti sebelumnya. Yang berubah cuma bentuk
+        // response.
+        //
+        // Sumbernya hari_liburs, bukan kolomnya: kalau admin menghapus baris
+        // hari libur sesudah jadwal digenerate, kolomnya tertinggal true
+        // sementara tanggalnya sudah bukan libur lagi. hari_liburs yang
+        // otoritatif.
+        $namaLibur = $petaLiburNasional[$j->tanggal->format('Y-m-d')] ?? null;
 
         $data = [
             'jadwal_id' => $j->id,
             'tanggal' => $j->tanggal->format('d M Y'),
             'jenis' => $j->jenis,
             'shift' => $j->shift?->nama_shift,
-            'libur_nasional' => $liburNasional,
-            'nama_libur' => $liburNasional
-                ? ($petaLiburNasional[$j->tanggal->format('Y-m-d')] ?? null)
-                : null,
+            'tanggal_libur_nasional' => $namaLibur !== null,
+            'nama_libur' => $namaLibur,
             'bisa_diajukan' => ! in_array($j->id, $jadwalIdSedangDiajukan, true),
         ];
 
