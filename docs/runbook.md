@@ -12,18 +12,35 @@ php artisan serve --host=0.0.0.0 --port=8001
 .\vendor\bin\pest --filter=Cuti
 
 php artisan optimize:clear
-php artisan migrate:fresh --seed
-php artisan make:filament-user
+php artisan dev:setup
 Get-ChildItem -Recurse -Depth 2 | Where-Object { $_.FullName -notmatch "node_modules|vendor|storage" }
 git stash pop
-## Simulasi data besar
+
+## Membangun ulang data pengembangan
+
+php artisan dev:setup
+php artisan dev:setup --tanpa-simulasi
+
+
+Menggabungkan tiga perintah yang urutannya tidak boleh salah:
+`migrate:fresh --seed`, admin Filament (`admin@rsb.com` / `admin`), lalu
+`SimulasiMassalSeeder`. Simulasi butuh Instansi dan PolaRotasi dari
+seeder dasar.
+
+MENOLAK jalan di luar environment `local` — password adminnya tidak aman
+dan seluruh database dihapus. Ada konfirmasi sebelum menghapus.
+
+`--tanpa-simulasi` melewati simulasi massal: cuma 6 karyawan dari
+`KaryawanSeeder`, tanpa absensi dan tanpa kuota cuti dari generator.
+Lebih cepat kalau yang dibutuhkan sekadar panel yang bisa dibuka.
+
+Simulasi massal sendiri: 150 karyawan dummy (umum + rotasi), 3 bulan ke
+belakang + 2 ke depan, cuti/dinas/absensi acak, kuota cuti lewat
+`PemberiKuotaCuti`. Seeded (reproducible), insert chunked, ~1-2 menit.
+
+Masih bisa dijalankan sendiri kalau perlu:
 
 php artisan db:seed --class=SimulasiMassalSeeder
-
-
-150 karyawan dummy (umum + rotasi), 3 bulan, cuti/dinas/absensi acak.
-Seeded (reproducible), insert chunked, ~1-2 menit. Jalankan SETELAH
-`migrate:fresh --seed`, bukan bagian dari `DatabaseSeeder`.
 
 ## Generator jadwal
 
