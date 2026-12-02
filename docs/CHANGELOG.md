@@ -5,6 +5,111 @@
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
 
 ---
+## fase 105: satu catatan kecil yang ternyata modul
+
+Commit `3b57b63`, `3e1da4e`, `990135d`, `ecb60d3`, `1d8baa5`, `7912a46`.
+
+Item todo-nya satu baris: "pengajuan TukarJadwal yang macet di
+`menunggu_rekan` tidak terhitung di mana pun". Yang keluar jauh lebih
+luas, karena tiap jawaban membuka pertanyaan berikutnya.
+
+### Berapa lama baru disebut macet?
+
+Jawaban yang diharapkan: ambang tetap, tiga hari atau seminggu.
+
+Jawaban yang datang dari RS: **H-1 dari tanggal jadwalnya**. Pengajuan
+untuk 25 Des yang diajukan 1 Des punya waktu 23 hari; yang diajukan 23
+Des punya satu hari. Lebih masuk akal daripada ambang tetap — yang
+mendesak bukan umur pengajuan, melainkan dekatnya tanggal.
+
+Acuannya **tanggal paling awal** dari yang terlibat (`tanggal_asal` vs
+`tanggal_tujuan`/`tanggal_baru`), karena itu yang duluan tiba. FE
+mengunci keduanya sama di mode Tukar, tapi admin bisa membuat yang beda
+lewat panel.
+
+### Ditegakkan saat dibaca, bukan lewat scheduler
+
+Bentuk yang jelas untuk "sampai hari H belum direspon = batal" adalah
+command terjadwal yang membatalkan di tengah malam. Ditolak karena dua
+hal, dan yang kedua lebih penting.
+
+VPS yang terbatas tidak harus menjalankan `schedule:work` terus-menerus
+untuk satu aturan yang bisa ditegakkan tanpa itu.
+
+Dan **proses yang mengubah status diam-diam membuat "kenapa pengajuan
+saya ditolak" cuma terjawab di log.** Kalau besok ada yang bertanya,
+jawabannya harus ada di layar.
+
+Jadi barisnya tetap `menunggu_rekan` di database, dan yang menolaknya
+jalur yang berakibat: `responRekan()` dan `approveAndSwap()`. Badge
+berhenti menghitungnya — memasukkannya berarti menyuruh admin membuka
+sesuatu yang tidak bisa dia kerjakan.
+
+Sembilan test lama merah begitu aturannya masuk, semuanya karena fixture
+bertanggal Agustus/Oktober 2026 yang sudah lewat. Aturannya bekerja
+persis seperti yang dimaksud; seluruh tanggal fixture `TukarJadwalTest`
+jadi relatif terhadap `today()`.
+
+### Approve paksa
+
+Kasus yang disebut RS dan tidak ada di catatan mana pun: dua karyawan
+sudah sepakat lewat WhatsApp atau bicara langsung, lalu menghubungi
+admin. Tanpa jalan untuk itu, pengajuan menggantung sampai rekan sempat
+membuka aplikasi — padahal kesepakatannya sudah ada.
+
+Konsekuensinya besar: admin memindahkan jadwal orang tanpa orang itu
+menekan setuju di sistem. Jadi catatan **wajib**, disimpan di
+`catatan_approval` dengan penanda, dan `direspon_oleh_rekan_id` sengaja
+dibiarkan null — supaya terlihat jelas rekan tidak pernah merespons,
+bukan menyetujui.
+
+Status dinaikkan ke `menunggu_admin` sebelum memanggil `approveAndSwap()`
+supaya seluruh pemeriksaan race condition di sana tetap jalan. Kalau swap
+gagal, status itu tidak ikut rollback transaksi — dikembalikan di `catch`,
+dan itu yang dikunci test terakhir.
+
+### Penanda, filter, bulk action
+
+Setelah badge berhenti menghitung yang lewat tenggat, pengajuan itu jadi
+tidak terlihat di mana pun — lebih buruk dari sebelumnya. Kolom "Tenggat"
+menandainya, filter menemukannya, bulk action membatalkannya sekaligus.
+
+Bulk action-nya melewati baris yang belum lewat tenggat walau ikut
+tercentang: admin mungkin memilih semua baris di halaman tanpa memeriksa
+satu per satu.
+
+### Data dummy yang bisa memperagakan dirinya
+
+`SimulasiMassalSeeder` tidak pernah membuat TukarJadwal sama sekali —
+modul dengan percabangan terbanyak di sistem ini (dua mode, lima status,
+tenggat, libur nasional) tidak punya satu baris pun setelah `dev:setup`.
+Seluruh pekerjaan fase ini tidak bisa dilihat di panel.
+
+Sekarang tiga keadaan per unit: menunggu rekan (mendatang), lewat
+tenggat, dan menunggu admin. Tanggalnya dicari, bukan tetap — rotasi
+punya hari libur di siklusnya, jadi offset tetap sering meleset untuk
+salah satu pihak dan kasus `menunggu_admin` tidak pernah terbentuk.
+
+### Dua test yang hijau karena alasan salah
+
+**`assertSee()` menemukan teks di tempat lain.** Test kolom Tenggat lolos
+karena "Lewat tenggat" juga nama filter di panel atas — kolomnya tidak
+pernah terisi. Diganti `assertTableColumnStateSet()` yang memeriksa baris
+tertentu. Jadi pola bug test kelima di `QUICK_CONTEXT.md`.
+
+**Snapshot TukarJadwal tidak bisa diatur lewat `create()`.** `booted()`
+mengisinya dari jadwal saat `creating`, jadi fixture bertanggal lampau
+yang diberikan langsung dibuang diam-diam: `lewatTenggat()` false, bodinya
+melewati semuanya, dan `assertHasNoTableBulkActionErrors()` tetap lolos
+karena action-nya memang berjalan. Yang membongkarnya assertion ke efek
+samping — pola yang sama dengan temuan 29 Nov.
+
+`modePindah()` tidak bermasalah, `modeTukar()` bermasalah. Bedanya baru
+ketahuan setelah ketiga test tetangganya ikut diperiksa dengan
+`expect(lewatTenggat())`.
+
+863 test, 2453 assertions.
+---
 ## fase 104: kolom yang menjawab pertanyaan lain
 
 Commit `42a4d97`, `76bdb96`, `12b3440`.
