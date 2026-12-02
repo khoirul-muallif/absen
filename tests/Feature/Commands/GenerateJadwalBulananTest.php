@@ -213,3 +213,30 @@ test('adaPerubahan true kalau ada baris yang dibuat', function () {
     expect(\App\Support\PembuatJadwalBulanan::untuk(\Carbon\Carbon::create(2026, 8, 1))->adaPerubahan())
         ->toBeTrue();
 });
+test('cuti bersama TIDAK meliburkan — karyawan umum tetap dijadwalkan kerja', function () {
+    $shift = Shift::factory()->create(['instansi_id' => $this->instansi->id, 'hari_kerja' => []]);
+    $karyawan = Karyawan::factory()->umum()->create(['instansi_id' => $this->instansi->id]);
+    KaryawanShift::factory()->openEnded()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $shift->id,
+        'tanggal_berlaku' => '2026-07-01',
+    ]);
+
+    // Kebijakan RS: saat cuti bersama karyawan tetap masuk, yang ingin
+    // libur mengajukan cuti biasa. Dijaga scopeMeliburkan(), yang dipakai
+    // generator ini, RekapHarian, dan TerapkanHariLibur.
+    HariLibur::create([
+        'instansi_id' => $this->instansi->id,
+        'tanggal' => '2026-08-17',
+        'nama' => 'Cuti Bersama',
+        'is_cuti_bersama' => true,
+    ]);
+
+    jalankanGeneratorBulanan(8, 2026);
+
+    $jadwal = Jadwal::where('karyawan_id', $karyawan->id)->whereDate('tanggal', '2026-08-17')->first();
+
+    expect($jadwal->jenis)->toBe('reguler')
+        ->and($jadwal->shift_id)->toBe($shift->id)
+        ->and($jadwal->libur_nasional)->toBeFalse();
+});
