@@ -13,8 +13,24 @@ class JadwalController extends Controller
 {
     /**
      * GET /api/jadwal/saya
-     * Jadwal milik karyawan yang login dalam rentang tanggal — sumber
-     * picker jadwal_id di form Tukar Jadwal (mode tukar maupun pindah).
+     * Jadwal milik karyawan yang login dalam rentang tanggal.
+     *
+     * Dipakai DUA layar dengan kebutuhan berbeda: picker jadwal_id di form
+     * Tukar Jadwal, dan kalender di JadwalScreen.
+     *
+     * TIDAK menyaring cuti/dinas (dicabut 2 Des 2026). Filter itu dulu ada
+     * di sini untuk kebutuhan TukarJadwal, lalu kalender memakai endpoint
+     * yang sama dan ikut kehilangan keduanya — karyawan tidak bisa melihat
+     * cutinya sendiri di kalender, dan dua entri legenda ("Cuti", "Dinas")
+     * tidak pernah bisa muncul sejak awal.
+     *
+     * Aturan "apa yang bisa ditukar" sekarang di TukarJadwalFormScreen
+     * (_asalValidPredicate), tempat aturannya memang berada. Endpoint ini
+     * mengembalikan jadwal orangnya, titik.
+     *
+     * rekan() TETAP menyaring: di sana tidak ada kebutuhan kedua, dan
+     * menawarkan rekan yang sedang cuti sebagai pilihan tukar tidak ada
+     * gunanya.
      */
     public function saya(Request $request): JsonResponse
     {
@@ -27,7 +43,6 @@ class JadwalController extends Controller
 
         $jadwals = Jadwal::where('karyawan_id', $karyawan->id)
             ->whereBetween('tanggal', [$request->tanggal_mulai, $request->tanggal_selesai])
-            ->whereNotIn('jenis', [Jadwal::JENIS_CUTI, Jadwal::JENIS_DINAS])
             ->with('shift')
             ->orderBy('tanggal')
             ->get();

@@ -52,31 +52,43 @@ it('menampilkan jadwal milik sendiri dalam rentang tanggal', function () {
     expect($response->json('data.records.0.jadwal_id'))->toBe($dalamRentang->id);
 });
 
-it('mengecualikan jenis cuti dan dinas dari jadwal saya', function () {
+it('menyertakan jenis cuti dan dinas di jadwal saya — kalender butuh keduanya', function () {
     $karyawan = Karyawan::factory()->create(['instansi_id' => $this->instansi->id]);
 
-    Jadwal::factory()->create([
+    $cuti = Jadwal::factory()->create([
         'karyawan_id' => $karyawan->id,
-        'shift_id' => $this->shift->id,
+        'shift_id' => null,
         'tanggal' => today()->addDays(3),
         'jenis' => Jadwal::JENIS_CUTI,
+    ]);
+    $dinas = Jadwal::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => null,
+        'tanggal' => today()->addDays(4),
+        'jenis' => Jadwal::JENIS_DINAS,
     ]);
     $reguler = Jadwal::factory()->create([
         'karyawan_id' => $karyawan->id,
         'shift_id' => $this->shift->id,
-        'tanggal' => today()->addDays(4),
+        'tanggal' => today()->addDays(5),
         'jenis' => 'reguler',
     ]);
 
     loginSebagai($karyawan);
 
+    // Dulu endpoint ini menyaring cuti/dinas untuk kebutuhan form
+    // TukarJadwal, lalu kalender memakai endpoint yang sama dan ikut
+    // kehilangan keduanya: karyawan tidak bisa melihat cutinya sendiri,
+    // dan dua entri legenda tidak pernah bisa muncul. Dicabut 2 Des 2026 —
+    // aturan "apa yang bisa ditukar" pindah ke FE.
     $response = $this->getJson('/api/jadwal/saya?'.http_build_query([
         'tanggal_mulai' => today()->toDateString(),
         'tanggal_selesai' => today()->addDays(10)->toDateString(),
     ]))->assertOk();
 
-    expect($response->json('data.total'))->toBe(1);
-    expect($response->json('data.records.0.jadwal_id'))->toBe($reguler->id);
+    expect($response->json('data.total'))->toBe(3)
+        ->and(collect($response->json('data.records'))->pluck('jadwal_id')->all())
+        ->toBe([$cuti->id, $dinas->id, $reguler->id]);
 });
 
 it('menandai bisa_diajukan false kalau jadwal sedang dipakai pengajuan TukarJadwal aktif', function () {
