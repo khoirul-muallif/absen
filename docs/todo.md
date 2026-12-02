@@ -77,27 +77,31 @@ sesi sendiri, dan tidak ada yang bisa digarap sambil lalu.
       kolom DB) kalau nanti ada kebutuhan laporan/payroll lembur — aware
       kasus lintas tengah malam (jam_selesai < jam_mulai → +1 hari).
 
-- [ ] **Arti `jadwals.libur_nasional` ditulis berbeda di dua tempat** —
-      untuk baris libur MINGGUAN yang kebetulan jatuh di tanggal libur
-      nasional, `GenerateJadwalBulanan` menulis `false` (cek hari kerja
-      di langkah 2 berjalan sebelum cek hari libur di langkah 4),
-      sementara `BackfillLiburNasionalJadwal` menandainya `true` dan
-      docblock-nya menyatakan itu disengaja.
+- [ ] **`jadwals.libur_nasional` ditulis empat tempat, dibaca nol** —
+      diperiksa 2 Des 2026 setelah panel TukarJadwal pindah ke
+      `hari_liburs` (fase 104). Yang masih menulisnya: dua generator,
+      `TerapkanHariLibur`, `approveAndSwap()`, dan command backfill.
+      Yang membacanya untuk mengambil keputusan: tidak ada.
 
-      CHANGELOG fase 95 menulis kolomnya menjawab "jatuh KARENA libur
-      nasional"; docblock backfill menulis "jatuh DI libur nasional".
-      Dua dokumen, dua arti, ditulis di hari yang sama. Jadi dua baris
-      identik bisa berbeda nilai tergantung mana yang jalan duluan.
+      BUKAN kolom mati seperti `is_tahunan` (fase 100). Bedanya: kolom
+      ini pernah punya pembaca, lalu semuanya pindah ke sumber yang lebih
+      benar dalam tiga hari. Yang hilang bukan kolomnya, melainkan
+      pertanyaan yang dia jawab — "baris ini libur KARENA libur nasional,
+      bukan karena pola".
 
-      LINGKUPNYA MENYEMPIT setelah fase 102: API tidak lagi membaca kolom
-      ini (`tanggal_libur_nasional` dibaca dari `hari_liburs`). Yang masih
-      membacanya tiga tempat, semuanya di panel admin TukarJadwal:
-      `Jadwal::namaLiburNasional()`/`jejakLiburNasional()` untuk jejak saat
-      approve, `TukarJadwal::liburNasionalYangTerdampak()` untuk peringatan
-      di modal, dan label "Libur Nasional" di kalender form admin.
+      Pertanyaan itu bisa berguna lagi, mis. laporan yang membedakan
+      alasan libur. Dan kalau kolomnya dihapus lalu ternyata dibutuhkan,
+      backfill-nya mustahil: informasinya hilang bersama kolomnya,
+      karena `hari_liburs` tidak tahu baris mana yang liburnya datang
+      dari pola.
 
-      Akibat terburuknya: peringatan di modal approval melewatkan atau
-      salah menyebut baris libur mingguan yang jatuh di tanggal merah.
-      Tidak merusak data. Dicatat 30 Nov 2026, lingkup diperbaiki 2 Des.
+      Jadi DIPERTAHANKAN dengan sadar, bukan karena terlupa. Kalau dalam
+      beberapa bulan tetap tidak ada pembacanya, pertimbangkan menghapus.
+
+      Konsekuensi sampingan: inkonsistensi generator-vs-backfill yang
+      dicatat sebelumnya (generator bulanan menulis `false` untuk libur
+      mingguan di tanggal merah, backfill menulis `true`) sekarang tidak
+      berakibat apa-apa. Tidak perlu diperbaiki selama tidak ada pembaca.
+      Dicatat 30 Nov 2026, ditulis ulang 2 Des.
 
 

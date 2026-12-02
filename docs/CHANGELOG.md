@@ -5,6 +5,86 @@
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
 
 ---
+## fase 104: kolom yang menjawab pertanyaan lain
+
+Commit `42a4d97`, `76bdb96`, `12b3440`.
+
+### Dua angka di tanggal yang sama
+
+Memeriksa data dummy untuk hal lain, dan menemukan ini: di 12 November
+2026 ada **72 baris libur dengan `libur_nasional = true` dan 20 dengan
+`false`** — tanggal yang sama, hari libur yang sama di `hari_liburs`.
+
+Bukan bug. `PembuatJadwalRotasi` menulis `libur_nasional =
+$karenaLiburNasional`, yang `false` kalau liburnya datang dari langkah
+pola, bukan dari libur nasional. Itu persis arti yang dikunci fase 95:
+kolomnya menjawab "baris ini jatuh KARENA libur nasional".
+
+Masalahnya tiga tempat di panel TukarJadwal memakai kolom itu untuk
+menjawab pertanyaan **lain**: "tanggal ini libur nasional?".
+
+### Akibatnya: peringatan yang melewatkan 20 orang
+
+`TukarJadwal::liburNasionalYangTerdampak()` mencari `libur_nasional =
+true`. Untuk 20 orang itu, barisnya libur di tanggal merah tapi flag-nya
+`false` — jadi kalau pengajuan tukar akan menyerap baris mereka, modal
+approval **tidak memperingatkan admin** bahwa mereka kehilangan libur di
+tanggal merah.
+
+Peringatan itu ada justru karena keputusan RS: boleh pindah/tukar ke
+libur nasional, tapi harus terlihat. Untuk seperlima kasus, tidak
+terlihat.
+
+Sumbernya pindah ke `hari_liburs` di ketiga tempat — sejalan dengan API
+(fase 102) dan `TerapkanHariLibur` (fase 103). Kolomnya tidak berubah
+artinya.
+
+### Satu query, bukan seratus dua puluh
+
+`tanggalJadwalMap()` sempat memanggil `namaLiburNasional()` per baris,
+dua kali masing-masing. Untuk jendela empat bulan itu ratusan query.
+Diganti peta sekali untuk seluruh jendela, pola yang sama dengan
+`JadwalController::petaLiburNasional()` dan `GenerateJadwalRotasi`.
+
+### Dan sesudahnya: nol pembaca
+
+Setelah ketiganya pindah, diperiksa siapa yang masih membaca kolom itu.
+Yang tersisa cuma penulis — dua generator, `TerapkanHariLibur`,
+`approveAndSwap()`, command backfill — plus `$fillable`/`$casts` dan
+sejumlah nama yang kebetulan mirip (`override_libur_nasional` di pola
+rotasi, kunci stat di `RekapHarian`).
+
+**Empat tempat menulis, nol membaca.** Bentuk yang sama dengan
+`is_tahunan` yang dibuang dua hari sebelumnya, tapi bedanya penting:
+`is_tahunan` tidak pernah punya pembaca. Kolom ini punya, lalu semuanya
+pindah ke sumber yang lebih benar dalam tiga hari.
+
+Yang hilang bukan kolomnya, melainkan pertanyaan yang dia jawab. Dan
+pertanyaan itu tidak bisa dijawab `hari_liburs`: tabel itu tahu tanggal
+mana yang libur nasional, tapi tidak tahu baris jadwal mana yang liburnya
+datang dari pola rotasi.
+
+Jadi dipertahankan dengan sadar. Kalau dihapus lalu ternyata dibutuhkan —
+laporan yang membedakan alasan libur, misalnya — backfill-nya mustahil.
+
+### Yang ikut tertutup
+
+Item "arti `libur_nasional` ditulis berbeda di dua tempat" (generator
+bulanan `false`, backfill `true`, untuk libur mingguan di tanggal merah)
+sekarang tidak berakibat apa-apa. Tidak perlu diperbaiki selama tidak ada
+pembaca.
+
+### Cuti bersama, diverifikasi
+
+Sekalian memastikan kebijakan RS yang tersebar di tiga tempat lewat
+`scopeMeliburkan()`: 29 Des 2026 di data dummy punya 32 reguler + 91
+piket, dan 30 libur yang semuanya rotasi di langkah libur siklusnya.
+`RekapHarian` juga memakai scope yang sama di dua tempat. Dikunci satu
+test, sepasang dengan test libur nasional yang sudah ada.
+
+849 test, 2409 assertions.
+
+---
 ## fase 103: alat untuk peringatan yang sudah lama ada
 
 Commit `e065e68`.
