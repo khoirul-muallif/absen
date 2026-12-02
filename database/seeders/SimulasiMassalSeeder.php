@@ -201,6 +201,80 @@ class SimulasiMassalSeeder extends Seeder
         if ($cutiBerhasil < $dapatCuti->count()) {
             $this->command->warn('  Sebagian cuti ditolak — biasanya karyawan belum berhak (masa kerja kurang dari setahun) atau kuota periodenya habis. Itu wajar dan memang ada di data nyata.');
         }
+        
+        // ── 3b. TukarJadwal dalam berbagai keadaan ──
+        //
+        // Modul dengan percabangan terbanyak di sistem ini — dua mode, lima
+        // status, tenggat H-1, libur nasional — dan sampai 2 Des 2026 tidak
+        // punya satu baris pun di data dummy. Akibatnya badge, filter lewat
+        // tenggat, tombol approve paksa, dan peringatan libur nasional tidak
+        // bisa dilihat sama sekali setelah dev:setup.
+        //
+        // Dibuat lewat TukarJadwal::create() biasa, BUKAN approveAndSwap():
+        // yang diinginkan justru keadaan MENGGANTUNG, bukan hasil akhirnya.
+        $rotasiPerUnit = $karyawanRotasiBaru->groupBy('unit_kerja');
+        $statTukar = ['menunggu_rekan' => 0, 'lewat_tenggat' => 0, 'menunggu_admin' => 0];
+
+        foreach ($rotasiPerUnit as $unit => $anggota) {
+            if ($anggota->count() < 2) {
+                continue;
+            }
+
+            // Tiga keadaan per unit, masing-masing sepasang karyawan berbeda.
+            $kasus = [
+                // Mendatang: badge menghitungnya, tombol approve paksa muncul.
+                ['status' => 'menunggu_rekan', 'offset' => 12, 'kunci' => 'menunggu_rekan'],
+                // Lampau: lewat tenggat. Filter "Lewat tenggat" menemukannya,
+                // approve-nya ditolak approveAndSwap().
+                ['status' => 'menunggu_rekan', 'offset' => -4, 'kunci' => 'lewat_tenggat'],
+                // Rekan sudah setuju, tinggal admin.
+                ['status' => 'menunggu_admin', 'offset' => 20, 'kunci' => 'menunggu_admin'],
+            ];
+
+            foreach ($kasus as $i => $k) {
+                $pengaju = $anggota->get($i * 2);
+                $tujuan = $anggota->get($i * 2 + 1);
+
+                if (! $pengaju || ! $tujuan) {
+                    continue;
+                }
+
+                $tanggal = today()->addDays($k['offset']);
+
+                $jadwalPengaju = Jadwal::where('karyawan_id', $pengaju->id)
+                    ->whereDate('tanggal', $tanggal)
+                    ->whereNotNull('shift_id')
+                    ->first();
+
+                $jadwalTujuan = Jadwal::where('karyawan_id', $tujuan->id)
+                    ->whereDate('tanggal', $tanggal)
+                    ->whereNotNull('shift_id')
+                    ->first();
+
+                // Rotasi bisa sedang libur di tanggal itu — lewati saja,
+                // kasusnya tetap terwakili unit lain.
+                if (! $jadwalPengaju || ! $jadwalTujuan) {
+                    continue;
+                }
+
+                \App\Models\TukarJadwal::create([
+                    'jadwal_id' => $jadwalPengaju->id,
+                    'jadwal_tujuan_id' => $jadwalTujuan->id,
+                    'alasan' => 'Simulasi massal — keadaan: '.$k['kunci'],
+                    'status' => $k['status'],
+                    'direspon_rekan_at' => $k['status'] === 'menunggu_admin' ? now() : null,
+                    'direspon_oleh_rekan_id' => $k['status'] === 'menunggu_admin' ? $tujuan->id : null,
+                ]);
+
+                $statTukar[$k['kunci']]++;
+            }
+        }
+
+        $this->command->info(
+            "TukarJadwal: {$statTukar['menunggu_rekan']} menunggu rekan, "
+            ."{$statTukar['lewat_tenggat']} lewat tenggat, "
+            ."{$statTukar['menunggu_admin']} menunggu admin."
+        );
 
         // ── 4. Simulasikan Absensi untuk Jadwal reguler/piket yang sudah lewat ──
         $shiftCache = Shift::all()->keyBy('id');

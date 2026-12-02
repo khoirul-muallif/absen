@@ -71,10 +71,12 @@ class TukarJadwalsTable
                     ->badge()
                     // Pengajuan lewat tenggat tidak lagi terhitung di badge
                     // menu (2 Des 2026), jadi tanpa penanda di sini dia
-                    // benar-benar tidak terlihat di mana pun — lebih buruk
-                    // dari sebelumnya.
+                    // benar-benar tidak terlihat di mana pun.
+                    //
+                    // BUKAN isPending(): method itu cuma menunggu_admin,
+                    // sementara yang macet justru paling sering menunggu_rekan.
                     ->state(function ($record): ?string {
-                        if (! $record->isPending()) {
+                        if (! in_array($record->status, ['menunggu_rekan', 'menunggu_admin'], true)) {
                             return null;
                         }
 
@@ -88,7 +90,8 @@ class TukarJadwalsTable
                     })
                     ->color(fn (?string $state): string => $state === 'Lewat tenggat' ? 'danger' : 'warning')
                     ->placeholder('-')
-                    ->tooltip(fn ($record): ?string => $record->isPending() && $record->lewatTenggat()
+                    ->tooltip(fn ($record): ?string => $record->lewatTenggat()
+                        && in_array($record->status, ['menunggu_rekan', 'menunggu_admin'], true)
                         ? 'Tanggalnya sudah tiba atau lewat. Approve akan ditolak — batalkan saja lewat menu.'
                         : null),
 

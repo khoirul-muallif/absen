@@ -104,4 +104,17 @@ sesi sendiri, dan tidak ada yang bisa digarap sambil lalu.
       berakibat apa-apa. Tidak perlu diperbaiki selama tidak ada pembaca.
       Dicatat 30 Nov 2026, ditulis ulang 2 Des.
 
+- [ ] **Tabel panel menuntut scroll horizontal di layar biasa** —
+      terlihat di Tukar Jadwal 2 Des 2026: sembilan kolom plus menu aksi
+      membuat kolom terakhir terpotong, dan kolom "Alasan" membungkus jadi
+      lima baris sehingga tiap baris tabel setinggi tiga baris teks.
+
+      Filament tidak mengatur lebar kolom sendiri. Yang bisa dilakukan:
+      `toggleable(isToggledHiddenByDefault: true)` untuk kolom yang jarang
+      dibaca (Shift semula, Disetujui oleh), `limit()` yang lebih pendek
+      untuk Alasan, atau menggabungkan Tanggal + Shift jadi satu kolom.
+
+      Berlaku juga untuk tabel lain yang kolomnya banyak — Karyawan dan
+      Kuota Cuti. Dicatat 2 Des 2026.
+
 

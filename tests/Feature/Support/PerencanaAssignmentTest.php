@@ -37,8 +37,13 @@ function polaEmpatLangkah(int $instansiId, int $shiftId, string $unit = 'IGD'): 
 // ── Assignment shift umum ────────────────────────────────────────────────
 
 it('merencanakan assignment shift untuk karyawan umum', function () {
-    $karyawan = Karyawan::factory()->umum()->create(['instansi_id' => $this->instansi->id]);
-
+    $karyawan = Karyawan::factory()->umum()->create([
+        'instansi_id' => $this->instansi->id,
+        // Eksplisit: factory menyebar tanggal_bergabung 0-5 tahun acak, dan
+        // anchor dimundurkan ke tanggal bergabung kalau lebih lambat — jadi
+        // tanpa ini test-nya menang-kalah tergantung undian faker.
+        'tanggal_bergabung' => '2026-01-01',
+    ]);
     $rencana = PerencanaAssignment::umum(
         collect([$karyawan]),
         $this->shift,

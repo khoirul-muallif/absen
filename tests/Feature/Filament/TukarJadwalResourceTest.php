@@ -980,3 +980,17 @@ it('badge menu tidak menghitung pengajuan yang lewat tenggat', function () {
     expect(\App\Filament\Resources\TukarJadwals\TukarJadwalResource::getNavigationBadge())
         ->toBeNull();
 });
+
+it('kolom tenggat menandai pengajuan menunggu_rekan yang sudah lewat', function () {
+    // isPending() cuma menunggu_admin, sementara yang macet justru paling
+    // sering menunggu_rekan — kolomnya sempat memakai itu dan diam untuk
+    // seluruh kasus yang penting (terlihat di panel 2 Des).
+    $lewat = TukarJadwal::factory()->modeTukar()->create([
+        'status' => 'menunggu_rekan',
+        'tanggal_asal' => today()->subDays(4),
+        'tanggal_tujuan' => today()->subDays(4),
+    ]);
+
+    livewire(ListTukarJadwals::class)
+        ->assertSee('Lewat tenggat');
+});
