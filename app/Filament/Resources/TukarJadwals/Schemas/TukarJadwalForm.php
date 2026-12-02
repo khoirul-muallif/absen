@@ -4,9 +4,10 @@ namespace App\Filament\Resources\TukarJadwals\Schemas;
 
 use App\Models\Cuti;
 use App\Models\Dinas;
+use App\Models\HariLibur;
 use App\Models\Jadwal;
-use App\Models\TukarJadwal;
 use App\Models\Karyawan;
+use App\Models\TukarJadwal;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -430,6 +431,14 @@ class TukarJadwalForm
      * walau di luar jendela default. Sumber kebenaran tunggal dipakai
      * DatePicker, Placeholder shift info, minDate/maxDate, dan disabledDates.
      */
+    /**
+     * Tanggal -> ['id' => jadwal_id, 'label' => nama shift/"Libur"] untuk satu
+     * karyawan, dibatasi jendela RENTANG_BULAN_SEBELUM..RENTANG_BULAN_SESUDAH
+     * dari hari ini. $tanggalWajibTermasuk melebarkan jendela supaya tanggal
+     * yang sudah tersimpan di record (mis. saat edit) tetap ikut termuat
+     * walau di luar jendela default. Sumber kebenaran tunggal dipakai
+     * DatePicker, Placeholder shift info, minDate/maxDate, dan disabledDates.
+     */
     protected static function tanggalJadwalMap(?int $karyawanId, array $tanggalWajibTermasuk = []): array
     {
         if (! $karyawanId) {
@@ -438,7 +447,7 @@ class TukarJadwalForm
 
         [$mulai, $selesai] = self::rentangTanggal($tanggalWajibTermasuk);
 
-        return Jadwal::with('shift')
+        $jadwals = Jadwal::with('shift')
             ->where('karyawan_id', $karyawanId)
             ->whereBetween('tanggal', [$mulai->toDateString(), $selesai->toDateString()])
             // Baris hasil sinkronisasi Cuti/Dinas approved dikunci dari modul
@@ -448,22 +457,45 @@ class TukarJadwalForm
             // objek tukar/pindah (keputusan RS, fase 50).
             ->whereNotIn('jenis', [Jadwal::JENIS_CUTI, Jadwal::JENIS_DINAS])
             ->orderBy('tanggal')
+            ->get();
+
+        // Satu query untuk seluruh jendela, bukan namaLiburNasional() per
+        // baris — itu satu query × 120 hari. Pola yang sama dipakai
+        // JadwalController::petaLiburNasional() dan GenerateJadwalRotasi.
+        //
+        // Sumbernya hari_liburs, bukan kolom jadwals.libur_nasional (diubah
+        // 2 Des 2026): kolom itu menandai baris yang jatuh KARENA libur
+        // nasional, jadi rotasi yang liburnya datang dari langkah pola
+        // mendapat false walau tanggalnya tanggal merah.
+        $karyawan = Karyawan::find($karyawanId);
+        $petaLibur = HariLibur::where('instansi_id', $karyawan?->instansi_id)
+            ->meliburkan()
+            ->whereBetween('tanggal', [$mulai->toDateString(), $selesai->toDateString()])
             ->get()
-            ->mapWithKeys(fn (Jadwal $jadwal) => [
-                $jadwal->tanggal->format('Y-m-d') => [
-                    'id' => $jadwal->id,
-                    // 'label' CUMA untuk ditampilkan. Jangan dipakai
-                    // membandingkan apa pun — pakai 'libur' di bawah.
-                    // Sebelum 30 Nov 2026 tiga tempat membandingkan
-                    // label === 'Libur', jadi menambah varian teks apa
-                    // pun akan mematikannya diam-diam.
-                    'label' => $jadwal->shift
-                        ? $jadwal->shift->nama_shift
-                        : ($jadwal->libur_nasional ? 'Libur Nasional' : 'Libur'),
-                    'libur' => ! $jadwal->shift,
-                    'libur_nasional' => (bool) $jadwal->libur_nasional,
-                ],
-            ])
+            ->mapWithKeys(fn (HariLibur $h) => [$h->tanggal->format('Y-m-d') => $h->nama])
+            ->all();
+
+        return $jadwals
+            ->mapWithKeys(function (Jadwal $jadwal) use ($petaLibur) {
+                $kunci = $jadwal->tanggal->format('Y-m-d');
+                $liburNasional = isset($petaLibur[$kunci]);
+
+                return [
+                    $kunci => [
+                        'id' => $jadwal->id,
+                        // 'label' CUMA untuk ditampilkan. Jangan dipakai
+                        // membandingkan apa pun — pakai 'libur' di bawah.
+                        // Sebelum 30 Nov 2026 tiga tempat membandingkan
+                        // label === 'Libur', jadi menambah varian teks apa
+                        // pun akan mematikannya diam-diam.
+                        'label' => $jadwal->shift
+                            ? $jadwal->shift->nama_shift
+                            : ($liburNasional ? 'Libur Nasional' : 'Libur'),
+                        'libur' => ! $jadwal->shift,
+                        'libur_nasional' => $liburNasional,
+                    ],
+                ];
+            })
             ->toArray();
     }
 

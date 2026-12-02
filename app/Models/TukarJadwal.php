@@ -173,8 +173,7 @@ class TukarJadwal extends Model
     public function liburNasionalYangTerdampak(): array
     {
         $query = Jadwal::with('karyawan')
-            ->where('jenis', Jadwal::JENIS_LIBUR)
-            ->where('libur_nasional', true);
+            ->where('jenis', Jadwal::JENIS_LIBUR);
 
         if ($this->isPindahSendiri()) {
             if (! $this->tanggal_baru) {
@@ -196,11 +195,16 @@ class TukarJadwal extends Model
         }
 
         return $query->get()
+            // Disaring di sini, bukan di query: sumbernya hari_liburs
+            // (lihat Jadwal::namaLiburNasional), dan tanggal tiap baris
+            // bisa berbeda di cabang tukar dua-orang.
             ->map(fn (Jadwal $j) => [
                 'nama_karyawan' => $j->karyawan?->nama ?? '-',
                 'tanggal' => $j->tanggal,
                 'nama_libur' => $j->namaLiburNasional(),
             ])
+            ->filter(fn (array $i) => $i['nama_libur'] !== null)
+            ->values()
             ->all();
     }
 

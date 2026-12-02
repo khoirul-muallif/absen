@@ -49,20 +49,18 @@ class Jadwal extends Model
     /**
      * Nama hari libur nasional di tanggal baris ini, dari `hari_liburs`.
      *
-     * Sumbernya BUKAN `keterangan`: GenerateJadwalRotasi tidak menulis
-     * keterangan sama sekali, dan GenerateJadwalBulanan cuma menulis
-     * kalimat generik tanpa nama liburnya. Pilihan sumber ini sama dengan
-     * command backfill (jadwal:backfill-libur-nasional).
+     * TIDAK memeriksa kolom `libur_nasional` lagi (diubah 2 Des 2026).
+     * Kolom itu menandai BARIS yang jatuh KARENA libur nasional (fase 95),
+     * jadi rotasi yang liburnya datang dari langkah pola mendapat `false`
+     * walau tanggalnya tanggal merah — terlihat di data dummy: 72 baris
+     * `true` dan 20 `false` di tanggal yang sama.
      *
-     * Null kalau barisnya bukan libur nasional, atau kalau baris
-     * hari_liburs-nya sudah dihapus admin sesudah jadwal digenerate.
+     * Yang ditanyakan pemakainya adalah "tanggal ini libur nasional?",
+     * bukan "baris ini menandainya?". Sumbernya `hari_liburs`, sejalan
+     * dengan API (fase 102) dan TerapkanHariLibur (fase 103).
      */
     public function namaLiburNasional(): ?string
     {
-        if (! $this->libur_nasional) {
-            return null;
-        }
-
         return HariLibur::where('instansi_id', $this->karyawan?->instansi_id)
             ->meliburkan()
             ->whereDate('tanggal', $this->tanggal)
@@ -71,21 +69,20 @@ class Jadwal extends Model
 
     /**
      * Kalimat jejak yang dititipkan ke baris jadwal yang BERTAHAN saat baris
-     * libur nasional ini diserap/ditimpa oleh TukarJadwal::approveAndSwap().
+     * libur ini diserap/ditimpa oleh TukarJadwal::approveAndSwap().
      *
      * Dipanggil SEBELUM baris ini di-delete/di-update — sesudahnya
-     * libur_nasional dan tanggalnya sudah tidak bisa dibaca lagi.
+     * tanggalnya sudah tidak bisa dibaca lagi.
      */
     public function jejakLiburNasional(int $tukarJadwalId): ?string
     {
-        if (! $this->libur_nasional) {
+        $nama = $this->namaLiburNasional();
+
+        if ($nama === null) {
             return null;
         }
 
-        $nama = $this->namaLiburNasional();
-
-        return "[Tukar #{$tukarJadwalId}] menggantikan libur nasional"
-            . ($nama ? ": {$nama}" : '')
+        return "[Tukar #{$tukarJadwalId}] menggantikan libur nasional: {$nama}"
             . ' (' . $this->tanggal->format('d M Y') . ')';
     }
 

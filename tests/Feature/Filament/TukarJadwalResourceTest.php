@@ -897,7 +897,19 @@ it('tanggal libur nasional tetap bisa dipilih sebagai tujuan mode Pindah', funct
     ]);
 
     $tanggalLiburNasional = today()->addDays(10);
-    Jadwal::factory()->liburNasional()->create([
+
+    // Sumbernya hari_liburs sejak 2 Des 2026, bukan kolom jadwals —
+    // kolom itu menandai baris yang jatuh KARENA libur nasional, jadi
+    // rotasi yang liburnya datang dari langkah pola mendapat false walau
+    // tanggalnya tanggal merah.
+    \App\Models\HariLibur::create([
+        'instansi_id' => $instansi->id,
+        'tanggal' => $tanggalLiburNasional->toDateString(),
+        'nama' => 'HUT RI',
+        'is_cuti_bersama' => false,
+    ]);
+
+    Jadwal::factory()->libur()->create([
         'karyawan_id' => $pengaju->id,
         'tanggal' => $tanggalLiburNasional,
     ]);
