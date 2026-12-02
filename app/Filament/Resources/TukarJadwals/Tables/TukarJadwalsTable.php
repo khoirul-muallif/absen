@@ -14,6 +14,8 @@ use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Filament\Tables\Filters\Filter;
+use Illuminate\Database\Eloquent\Builder;
 
 class TukarJadwalsTable
 {
@@ -64,6 +66,32 @@ class TukarJadwalsTable
                         'rejected' => 'danger',
                         default => 'gray',
                     }),
+                TextColumn::make('tenggat')
+                    ->label('Tenggat')
+                    ->badge()
+                    // Pengajuan lewat tenggat tidak lagi terhitung di badge
+                    // menu (2 Des 2026), jadi tanpa penanda di sini dia
+                    // benar-benar tidak terlihat di mana pun — lebih buruk
+                    // dari sebelumnya.
+                    ->state(function ($record): ?string {
+                        if (! $record->isPending()) {
+                            return null;
+                        }
+
+                        if ($record->lewatTenggat()) {
+                            return 'Lewat tenggat';
+                        }
+
+                        $sisa = today()->diffInDays($record->tanggalTerdekat(), false) - 1;
+
+                        return $sisa <= 2 ? "Sisa {$sisa} hari" : null;
+                    })
+                    ->color(fn (?string $state): string => $state === 'Lewat tenggat' ? 'danger' : 'warning')
+                    ->placeholder('-')
+                    ->tooltip(fn ($record): ?string => $record->isPending() && $record->lewatTenggat()
+                        ? 'Tanggalnya sudah tiba atau lewat. Approve akan ditolak — batalkan saja lewat menu.'
+                        : null),
+
                 TextColumn::make('approver.name')
                     ->label('Disetujui oleh')
                     ->placeholder('-')
@@ -83,6 +111,11 @@ class TukarJadwalsTable
                         'approved' => 'Approved',
                         'rejected' => 'Rejected',
                     ]),
+                Filter::make('lewat_tenggat')
+                    ->label('Lewat tenggat')
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->lewatTenggat())
+                    ->indicator('Lewat tenggat'),
             ])
             ->recordActions([
                 ActionGroup::make([

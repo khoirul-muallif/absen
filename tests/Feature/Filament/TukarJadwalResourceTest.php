@@ -948,3 +948,35 @@ it('tombol setujui paksa hanya muncul untuk status menunggu_rekan', function () 
         ->assertTableActionVisible('approvePaksa', $menungguRekan)
         ->assertTableActionHidden('approvePaksa', $menungguAdmin);
 });
+
+it('filter lewat tenggat menampilkan pengajuan yang tanggalnya sudah lewat', function () {
+    $lewat = TukarJadwal::factory()->modePindah()->create([
+        'status' => 'menunggu_admin',
+        'tanggal_asal' => today()->subDays(3),
+        'tanggal_baru' => today()->subDay(),
+    ]);
+
+    $belum = TukarJadwal::factory()->modePindah()->create([
+        'status' => 'menunggu_admin',
+        'tanggal_asal' => today()->addDays(5),
+        'tanggal_baru' => today()->addDays(7),
+    ]);
+
+    livewire(ListTukarJadwals::class)
+        ->filterTable('lewat_tenggat')
+        ->assertCanSeeTableRecords([$lewat])
+        ->assertCanNotSeeTableRecords([$belum]);
+});
+
+it('badge menu tidak menghitung pengajuan yang lewat tenggat', function () {
+    TukarJadwal::factory()->modePindah()->create([
+        'status' => 'menunggu_admin',
+        'tanggal_asal' => today()->subDays(3),
+        'tanggal_baru' => today()->subDay(),
+    ]);
+
+    // Memasukkannya ke badge berarti menyuruh admin membuka sesuatu yang
+    // approve-nya pasti ditolak.
+    expect(\App\Filament\Resources\TukarJadwals\TukarJadwalResource::getNavigationBadge())
+        ->toBeNull();
+});

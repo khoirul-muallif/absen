@@ -594,4 +594,25 @@ class TukarJadwal extends Model
             throw $e;
         }
     }
+
+    /**
+     * Pengajuan yang masih pending tapi tanggalnya sudah tiba/lewat.
+     *
+     * Dibuat sebagai scope SQL, bukan filter PHP seperti badge: tabel ini
+     * bisa berisi ribuan baris, dan filternya perlu bekerja bersama
+     * paginasi. Konsekuensinya logika tanggalnya DISALIN dari
+     * tanggalTerdekat() — kalau yang di sana berubah, yang di sini harus
+     * ikut. Pola dan peringatan yang sama dengan
+     * Karyawan::scopeTidakBisaAbsenPada().
+     */
+    public function scopeLewatTenggat($query)
+    {
+        return $query
+            ->whereIn('status', ['menunggu_rekan', 'menunggu_admin'])
+            ->where(function ($q) {
+                $q->whereDate('tanggal_asal', '<=', today())
+                    ->orWhereDate('tanggal_tujuan', '<=', today())
+                    ->orWhereDate('tanggal_baru', '<=', today());
+            });
+    }
 }
