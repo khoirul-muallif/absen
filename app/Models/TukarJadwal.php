@@ -485,4 +485,54 @@ class TukarJadwal extends Model
 
         return $berhasil;
     }
+
+    /**
+     * Setujui pengajuan yang masih menunggu respon rekan, MELEWATI
+     * persetujuan rekan di sistem.
+     *
+     * Kasusnya nyata: dua karyawan sudah sepakat lewat WhatsApp atau
+     * bicara langsung, lalu menghubungi admin. Tanpa ini, pengajuan
+     * menggantung sampai rekan sempat membuka aplikasi — padahal
+     * kesepakatannya sudah ada.
+     *
+     * KONSEKUENSINYA BESAR: admin memindahkan jadwal orang lain tanpa
+     * orang itu menekan setuju di sistem. Karena itu catatan WAJIB,
+     * disimpan di catatan_approval dengan penanda, dan
+     * direspon_oleh_rekan_id SENGAJA dibiarkan null — supaya terlihat
+     * jelas bahwa rekan tidak pernah merespons, bukan menyetujui.
+     *
+     * Notifikasi tetap terkirim ke KEDUA pihak lewat approveAndSwap(),
+     * jadi rekan tahu jadwalnya berubah.
+     */
+    public function approvePaksa(User $admin, string $catatan): bool
+    {
+        if ($this->status !== 'menunggu_rekan') {
+            throw new TukarJadwalKonflikException(
+                'Tombol ini hanya untuk pengajuan yang masih menunggu respon rekan. '
+                . 'Pengajuan yang sudah menunggu_admin disetujui lewat tombol Setujui biasa.'
+            );
+        }
+
+        // Dinaikkan dulu supaya approveAndSwap() — yang mensyaratkan
+        // menunggu_admin — bisa menjalankan seluruh pemeriksaan race
+        // condition dan swap-nya seperti biasa. Kalau swap gagal,
+        // transaksinya rollback tapi status ini sudah terlanjur
+        // tersimpan, jadi dikembalikan di catch.
+        $this->update([
+            'status' => 'menunggu_admin',
+            'direspon_rekan_at' => now(),
+            'catatan_penolakan_rekan' => null,
+        ]);
+
+        try {
+            return $this->approveAndSwap(
+                $admin,
+                "[Disetujui paksa admin — rekan tidak merespons di sistem] {$catatan}"
+            );
+        } catch (\Throwable $e) {
+            $this->update(['status' => 'menunggu_rekan', 'direspon_rekan_at' => null]);
+
+            throw $e;
+        }
+    }
 }

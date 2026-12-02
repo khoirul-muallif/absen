@@ -123,6 +123,50 @@ class TukarJadwalsTable
                                     ->send();
                             }
                         }),
+                    Action::make('approvePaksa')
+                        ->label('Setujui tanpa respon rekan')
+                        ->icon('heroicon-o-bolt')
+                        ->color('warning')
+                        ->visible(fn ($record) => $record->butuhResponRekan())
+                        ->requiresConfirmation()
+                        ->modalHeading('Setujui tanpa menunggu respon rekan?')
+                        ->modalDescription(function ($record) {
+                            $dasar = 'Jadwal kedua karyawan akan langsung tertukar, TANPA '
+                                . ($record->karyawanTujuan?->nama ?? 'rekan tujuan')
+                                . ' menyetujui di aplikasi. Pakai ini hanya kalau kesepakatannya '
+                                . 'sudah dipastikan di luar sistem. Keduanya tetap dapat notifikasi.';
+
+                            $libur = $record->ringkasanLiburNasionalTerdampak();
+
+                            return $libur
+                                ? $dasar . ' ⚠️ Perhatikan: ' . $libur
+                                    . '. Hari libur nasional itu akan hilang dari jadwalnya.'
+                                : $dasar;
+                        })
+                        ->modalSubmitActionLabel('Ya, setujui')
+                        ->schema([
+                            Textarea::make('catatan')
+                                ->label('Dasar persetujuan')
+                                ->required()
+                                ->helperText('Mis. "kedua pihak konfirmasi lewat WhatsApp 2 Des" — disimpan di catatan approval sebagai bukti.'),
+                        ])
+                        ->action(function ($record, array $data) {
+                            try {
+                                $record->approvePaksa(auth()->user(), $data['catatan']);
+
+                                Notification::make()
+                                    ->title('Tukar jadwal disetujui tanpa respon rekan')
+                                    ->body('Tercatat di catatan approval. Kedua karyawan sudah dapat notifikasi.')
+                                    ->success()
+                                    ->send();
+                            } catch (TukarJadwalKonflikException $e) {
+                                Notification::make()
+                                    ->title('Gagal menyetujui pengajuan')
+                                    ->body($e->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
                     Action::make('batalkanMenungguRekan')
                         ->label('Batalkan (rekan tidak respons)')
                         ->icon('heroicon-o-no-symbol')

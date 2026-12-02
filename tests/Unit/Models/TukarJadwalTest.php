@@ -300,3 +300,94 @@ it('liburNasionalYangTerdampak kosong kalau tidak ada libur nasional yang terlib
     expect($tukar->liburNasionalYangTerdampak())->toBeEmpty()
         ->and($tukar->ringkasanLiburNasionalTerdampak())->toBeNull();
 });
+
+// ── approvePaksa (2 Des 2026) ────────────────────────────────────────────
+
+it('approvePaksa menukar jadwal tanpa rekan merespons', function () {
+    $karyawanA = Karyawan::factory()->for($this->instansi)->create();
+    $karyawanB = Karyawan::factory()->for($this->instansi)->create();
+    $shift = Shift::factory()->for($this->instansi)->create();
+
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+
+    $tukar = TukarJadwal::factory()->create([
+        'jadwal_id' => $jadwalA->id,
+        'jadwal_tujuan_id' => $jadwalB->id,
+        'status' => 'menunggu_rekan',
+    ]);
+
+    // Kasusnya: dua karyawan sudah sepakat di luar sistem, lalu menghubungi
+    // admin. Tanpa ini pengajuan menggantung sampai rekan membuka aplikasi.
+    $tukar->approvePaksa($this->admin, 'konfirmasi WhatsApp 2 Des');
+
+    expect($jadwalA->fresh()->karyawan_id)->toBe($karyawanB->id)
+        ->and($jadwalB->fresh()->karyawan_id)->toBe($karyawanA->id)
+        ->and($tukar->fresh()->status)->toBe('approved');
+});
+
+it('approvePaksa meninggalkan jejak di catatan approval', function () {
+    $karyawanA = Karyawan::factory()->for($this->instansi)->create();
+    $karyawanB = Karyawan::factory()->for($this->instansi)->create();
+    $shift = Shift::factory()->for($this->instansi)->create();
+
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+
+    $tukar = TukarJadwal::factory()->create([
+        'jadwal_id' => $jadwalA->id,
+        'jadwal_tujuan_id' => $jadwalB->id,
+        'status' => 'menunggu_rekan',
+    ]);
+
+    $tukar->approvePaksa($this->admin, 'konfirmasi WhatsApp 2 Des');
+
+    $tukar->refresh();
+
+    // Admin memindahkan jadwal orang tanpa orang itu menekan setuju, jadi
+    // jejaknya harus jelas kalau rekan protes belakangan.
+    expect($tukar->catatan_approval)->toContain('Disetujui paksa admin')
+        ->and($tukar->catatan_approval)->toContain('konfirmasi WhatsApp 2 Des')
+        ->and($tukar->approved_by)->toBe($this->admin->id)
+        // SENGAJA null: rekan tidak pernah merespons, dan membedakannya
+        // dari yang benar-benar menyetujui itu yang penting.
+        ->and($tukar->direspon_oleh_rekan_id)->toBeNull();
+});
+
+it('approvePaksa ditolak kalau status bukan menunggu_rekan', function () {
+    $tukar = TukarJadwal::factory()
+        ->modePindah()
+        ->create(['status' => 'menunggu_admin']);
+
+    expect(fn () => $tukar->approvePaksa($this->admin, 'test'))
+        ->toThrow(\App\Exceptions\TukarJadwalKonflikException::class);
+
+    expect($tukar->fresh()->status)->toBe('menunggu_admin');
+});
+
+it('approvePaksa mengembalikan status ke menunggu_rekan kalau swap gagal', function () {
+    $karyawanA = Karyawan::factory()->for($this->instansi)->create();
+    $karyawanB = Karyawan::factory()->for($this->instansi)->create();
+    $shift = Shift::factory()->for($this->instansi)->create();
+
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+
+    // karyawanB sudah punya jadwal KERJA di tanggal pasangannya — swap
+    // ditolak approveAndSwap().
+    Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-01']);
+
+    $tukar = TukarJadwal::factory()->create([
+        'jadwal_id' => $jadwalA->id,
+        'jadwal_tujuan_id' => $jadwalB->id,
+        'status' => 'menunggu_rekan',
+    ]);
+
+    expect(fn () => $tukar->approvePaksa($this->admin, 'test'))->toThrow(\Exception::class);
+
+    // Status dinaikkan ke menunggu_admin sebelum swap, dan itu TIDAK ikut
+    // rollback transaksi swap — jadi harus dikembalikan sendiri. Tanpa itu
+    // pengajuan tertinggal di menunggu_admin padahal rekan belum merespons.
+    expect($tukar->fresh()->status)->toBe('menunggu_rekan')
+        ->and($jadwalA->fresh()->karyawan_id)->toBe($karyawanA->id);
+});

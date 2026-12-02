@@ -939,3 +939,12 @@ it('tanggal libur nasional tetap bisa dipilih sebagai tujuan mode Pindah', funct
         ->and($info['libur'])->toBeTrue()
         ->and($info['libur_nasional'])->toBeTrue();
 });
+
+it('tombol setujui paksa hanya muncul untuk status menunggu_rekan', function () {
+    $menungguRekan = TukarJadwal::factory()->modeTukar()->create(['status' => 'menunggu_rekan']);
+    $menungguAdmin = TukarJadwal::factory()->modePindah()->create(['status' => 'menunggu_admin']);
+
+    livewire(ListTukarJadwals::class)
+        ->assertTableActionVisible('approvePaksa', $menungguRekan)
+        ->assertTableActionHidden('approvePaksa', $menungguAdmin);
+});
