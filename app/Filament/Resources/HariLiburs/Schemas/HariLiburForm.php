@@ -78,9 +78,10 @@ class HariLiburForm
 
                         return new HtmlString(
                             "⚠️ Sudah ada <b>{$jumlah}</b> jadwal kerja (bukan libur) di tanggal ini. "
-                            .'Menyimpan hari libur <b>tidak</b> mengubahnya otomatis. Ubah baris di menu <i>Jadwal</i>, '
-                            .'atau minta admin sistem membuat ulang jadwal bulan ini. '
-                            .'Baris ber-<i>sumber</i> manual tidak akan tertimpa pembuatan ulang.'
+                            .'Menyimpan hari libur <b>tidak</b> mengubahnya otomatis — setelah tersimpan, '
+                            .'pakai tombol <i>Terapkan ke Jadwal</i> di daftar Hari Libur. '
+                            .'Baris manual, cuti/dinas yang sudah disetujui, dan karyawan yang polanya '
+                            .'tetap masuk saat libur nasional tidak akan disentuh.'
                         );
                     })
                     ->columnSpanFull(),

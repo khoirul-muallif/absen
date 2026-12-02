@@ -48,8 +48,9 @@ class HariLiburInfolist
                                 }
 
                                 return "⚠️ Masih ada {$jumlah} jadwal kerja (bukan libur) di tanggal ini. "
-                                    .'Jalankan ulang generator jadwal, atau ubah barisnya manual. '
-                                    .'Baris ber-sumber manual tetap tidak akan tertimpa generator.';
+                                    .'Pakai tombol "Terapkan ke Jadwal" di daftar Hari Libur untuk mengubahnya. '
+                                    .'Baris manual, cuti/dinas yang sudah disetujui, dan karyawan yang polanya '
+                                    .'tetap masuk saat libur nasional tidak akan disentuh.';
                             })
                             ->columnSpanFull(),
 

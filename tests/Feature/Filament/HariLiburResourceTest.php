@@ -255,7 +255,7 @@ it('peringatan di form hari libur tidak menyebut command CLI', function () {
 
     livewire(CreateHariLibur::class)
         ->fillForm(['instansi_id' => $this->instansi->id, 'tanggal' => '2026-08-20'])
-        ->assertSee('minta admin sistem')
+        ->assertSee('Terapkan ke Jadwal')
         ->assertDontSee('jadwal:generate')
         ->assertDontSee('--overwrite');
 });

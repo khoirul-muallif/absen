@@ -15,6 +15,10 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use App\Support\TerapkanHariLibur;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Illuminate\Support\HtmlString;
 
 class HariLibursTable
 {
@@ -85,6 +89,79 @@ class HariLibursTable
                 ActionGroup::make([
                     ViewAction::make(),
                     EditAction::make(),
+                    Action::make('terapkanKeJadwal')
+                        ->label('Terapkan ke Jadwal')
+                        ->icon('heroicon-o-arrow-path-rounded-square')
+                        ->color('warning')
+                        // Cuti bersama tidak meliburkan, jadi tidak ada yang
+                        // perlu diterapkan.
+                        ->visible(fn ($record): bool => ! $record->is_cuti_bersama)
+                        ->requiresConfirmation()
+                        ->modalHeading('Terapkan hari libur ini ke jadwal?')
+                        ->modalDescription(function ($record): string {
+                            $pratinjau = TerapkanHariLibur::untuk($record, dryRun: true);
+
+                            if ($pratinjau->diubah === 0) {
+                                return 'Tidak ada baris jadwal yang perlu diubah di tanggal ini.';
+                            }
+
+                            return "{$pratinjau->diubah} baris jadwal akan diubah jadi libur nasional. "
+                                . 'Baris yang sumbernya manual, cuti/dinas yang sudah disetujui, dan karyawan '
+                                . 'yang polanya tetap masuk saat libur nasional TIDAK disentuh.';
+                        })
+                        ->modalSubmitActionLabel('Terapkan')
+                        ->action(function ($record) {
+                            $hasil = TerapkanHariLibur::untuk($record);
+
+                            $baris = [e("Baris jadwal diubah jadi libur: {$hasil->diubah}")];
+
+                            if ($hasil->sudahLibur > 0) {
+                                $baris[] = e("Sudah libur sebelumnya: {$hasil->sudahLibur}");
+                            }
+
+                            // Angka saja: "tetap masuk karena polanya" itu
+                            // perilaku normal unit 24 jam, bukan anomali yang
+                            // menuntut tindakan. Daftar 60 nama memenuhi layar
+                            // tanpa ada yang bisa dilakukan admin dengannya.
+                            if ($hasil->dilewatiTetapMasuk !== []) {
+                                $jumlah = count($hasil->dilewatiTetapMasuk);
+                                $baris[] = e("Tetap masuk (pola berlaku saat libur nasional): {$jumlah}");
+                            }
+
+                            // Dua ini DAFTAR NAMA: admin mungkin perlu
+                            // memeriksanya satu per satu, karena keduanya
+                            // keputusan yang pernah diambil seseorang.
+                            foreach ([
+                                'Cuti/dinas yang sudah disetujui' => $hasil->dilewatiCutiDinas,
+                                'Jadwal manual (hasil tukar/pindah atau input admin)' => $hasil->dilewatiManual,
+                            ] as $judul => $daftar) {
+                                if ($daftar === []) {
+                                    continue;
+                                }
+
+                                $nama = collect($daftar)
+                                    ->take(15)
+                                    ->map(fn ($karyawan) => '• ' . e($karyawan->nama))
+                                    ->implode('<br>');
+
+                                $sisa = count($daftar) > 15
+                                    ? '<br>dan ' . (count($daftar) - 15) . ' lainnya.'
+                                    : '';
+
+                                $baris[] = '<br><strong>' . e($judul) . ' (' . count($daftar) . '):</strong><br>'
+                                    . $nama . $sisa;
+                            }
+
+                            Notification::make()
+                                ->title($hasil->diubah > 0
+                                    ? "{$hasil->diubah} baris jadwal diubah jadi libur"
+                                    : 'Tidak ada baris jadwal yang diubah')
+                                ->body(new HtmlString(implode('<br>', $baris)))
+                                ->color($hasil->adaYangDilewati() ? 'warning' : 'success')
+                                ->persistent($hasil->adaYangDilewati())
+                                ->send();
+                        }),
+
                 ]),
             ])
             ->toolbarActions([
