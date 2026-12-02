@@ -129,6 +129,49 @@ class TukarJadwal extends Model
         return $this->status === 'menunggu_rekan';
     }
 
+        /**
+     * Tanggal yang menentukan tenggat pengajuan ini: yang paling awal dari
+     * tanggal-tanggal yang terlibat.
+     *
+     * Mode pindah: tanggal_asal vs tanggal_baru. Mode tukar: tanggal_asal
+     * vs tanggal_tujuan — FE mengunci keduanya sama, tapi admin bisa
+     * membuat yang beda lewat panel.
+     *
+     * Yang paling awal, karena itu yang duluan tiba. Setelah hari itu
+     * lewat, menukarnya tidak ada gunanya lagi: salah satu pihak sudah
+     * terlanjur masuk (atau tidak masuk) sesuai jadwal lama.
+     */
+    public function tanggalTerdekat(): ?\Carbon\Carbon
+    {
+        $kandidat = collect([
+            $this->tanggal_asal,
+            $this->isPindahSendiri() ? $this->tanggal_baru : $this->tanggal_tujuan,
+        ])->filter();
+
+        return $kandidat->isEmpty() ? null : $kandidat->min();
+    }
+
+    /**
+     * Tenggat respon rekan: H-1 dari tanggal terdekat.
+     *
+     * KEPUTUSAN RS (2 Des 2026): kalau sampai hari H rekan belum
+     * merespons, pengajuan tidak bisa diproses lagi. Pertukaran yang
+     * disetujui di hari H sudah terlambat — yang bersangkutan mungkin
+     * sudah berangkat atau sudah tidak berangkat.
+     *
+     * TIDAK ditegakkan lewat scheduler yang mengubah status diam-diam di
+     * tengah malam: barisnya tetap menunggu_rekan, tapi jalur yang
+     * berakibat (responRekan, approveAndSwap) menolaknya, badge tidak
+     * menghitungnya, dan panel menandainya. Admin membatalkannya saat
+     * sempat lewat tombol yang sudah ada.
+     */
+    public function lewatTenggat(): bool
+    {
+        $tanggal = $this->tanggalTerdekat();
+
+        return $tanggal !== null && $tanggal->copy()->startOfDay()->lte(today());
+    }
+
     /**
      * Dipanggil oleh karyawan tujuan untuk merespon pengajuan tukar
      * yang mengarah ke jadwalnya.
@@ -137,6 +180,13 @@ class TukarJadwal extends Model
     {
         if ($this->status !== 'menunggu_rekan') {
             throw new TukarJadwalKonflikException('Pengajuan ini bukan lagi tahap menunggu respon rekan.');
+        }
+
+        if ($this->lewatTenggat()) {
+            throw new TukarJadwalKonflikException(
+                'Pengajuan ini sudah lewat tenggat — tanggalnya sudah tiba atau lewat, '
+                . 'jadi tidak bisa direspon lagi. Minta rekan Anda mengajukan ulang untuk tanggal lain.'
+            );
         }
 
         if ($rekan->id !== $this->karyawan_tujuan_id) {
@@ -236,6 +286,15 @@ class TukarJadwal extends Model
             throw new TukarJadwalKonflikException(
                 'Gagal: pengajuan ini belum berstatus menunggu_admin (kemungkinan masih '
                 . 'menunggu respon rekan, atau sudah selesai diproses sebelumnya).'
+            );
+        }
+
+        // Di luar transaksi, sejajar dengan pengecekan status: tidak butuh
+        // lock, dan tidak perlu membuka transaksi untuk menolak.
+        if ($this->lewatTenggat()) {
+            throw new TukarJadwalKonflikException(
+                'Gagal: tanggal pengajuan ini sudah tiba atau lewat. Pertukaran yang '
+                . 'disetujui sekarang sudah terlambat — tolak saja pengajuannya.'
             );
         }
 

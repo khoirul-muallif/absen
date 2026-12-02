@@ -1,16 +1,25 @@
 <?php
 
+use App\Models\HariLibur;
 use App\Models\Instansi;
 use App\Models\Jadwal;
 use App\Models\Karyawan;
 use App\Models\Shift;
 use App\Models\TukarJadwal;
 use App\Models\User;
-use App\Models\HariLibur;
 
 beforeEach(function () {
     $this->instansi = Instansi::factory()->create();
     $this->admin = User::factory()->create();
+
+    // Tanggal RELATIF, bukan hardcode. Sejak tenggat H-1 ditegakkan
+    // (2 Des 2026), pengajuan yang tanggalnya sudah lewat ditolak
+    // approveAndSwap() — jadi tanggal tetap seperti '2026-08-01' membuat
+    // seluruh file ini merah begitu tanggal itu terlampaui. Pola yang
+    // sama dengan bom waktu tanggalJadwalMap yang meledak 1 Des.
+    $this->tglA = today()->addDays(10);
+    $this->tglB = today()->addDays(11);
+    $this->tglC = today()->addDays(15);
 });
 
 it('mode pindah: mengubah tanggal jadwal milik pengaju saja', function () {
@@ -18,14 +27,14 @@ it('mode pindah: mengubah tanggal jadwal milik pengaju saja', function () {
     $jadwal = Jadwal::factory()
         ->for($karyawan)
         ->for(Shift::factory()->for($this->instansi))
-        ->create(['tanggal' => '2026-08-01']);
+        ->create(['tanggal' => $this->tglA]);
 
     $tukar = TukarJadwal::factory()
-        ->create(['jadwal_id' => $jadwal->id, 'tanggal_baru' => '2026-08-05']);
+        ->create(['jadwal_id' => $jadwal->id, 'tanggal_baru' => $this->tglC]);
 
     $tukar->approveAndSwap($this->admin);
 
-    expect($jadwal->fresh()->tanggal->toDateString())->toBe('2026-08-05')
+    expect($jadwal->fresh()->tanggal->toDateString())->toBe($this->tglC->toDateString())
         ->and($jadwal->fresh()->karyawan_id)->toBe($karyawan->id)
         ->and($tukar->fresh()->status)->toBe('approved');
 });
@@ -35,8 +44,8 @@ it('mode tukar: menukar karyawan_id di kedua jadwal', function () {
     $karyawanB = Karyawan::factory()->for($this->instansi)->create();
     $shift = Shift::factory()->for($this->instansi)->create();
 
-    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
-    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => $this->tglA]);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => $this->tglB]);
 
     $tukar = TukarJadwal::factory()
         ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
@@ -45,8 +54,8 @@ it('mode tukar: menukar karyawan_id di kedua jadwal', function () {
 
     expect($jadwalA->fresh()->karyawan_id)->toBe($karyawanB->id)
         ->and($jadwalB->fresh()->karyawan_id)->toBe($karyawanA->id)
-        ->and($jadwalA->fresh()->tanggal->toDateString())->toBe('2026-08-01')
-        ->and($jadwalB->fresh()->tanggal->toDateString())->toBe('2026-08-02');
+        ->and($jadwalA->fresh()->tanggal->toDateString())->toBe($this->tglA->toDateString())
+        ->and($jadwalB->fresh()->tanggal->toDateString())->toBe($this->tglB->toDateString());
 });
 
 it('menolak approve jika kepemilikan jadwal pengaju sudah berubah sejak pengajuan', function () {
@@ -54,10 +63,10 @@ it('menolak approve jika kepemilikan jadwal pengaju sudah berubah sejak pengajua
     $karyawanLain = Karyawan::factory()->for($this->instansi)->create();
     $shift = Shift::factory()->for($this->instansi)->create();
 
-    $jadwal = Jadwal::factory()->for($karyawanAsli)->for($shift)->create(['tanggal' => '2026-08-01']);
+    $jadwal = Jadwal::factory()->for($karyawanAsli)->for($shift)->create(['tanggal' => $this->tglA]);
 
     $tukar = TukarJadwal::factory()
-        ->create(['jadwal_id' => $jadwal->id, 'tanggal_baru' => '2026-08-05']);
+        ->create(['jadwal_id' => $jadwal->id, 'tanggal_baru' => $this->tglC]);
 
     // kepemilikan berubah SETELAH pengajuan dibuat (snapshot sudah terlanjur simpan karyawanAsli)
     $jadwal->update(['karyawan_id' => $karyawanLain->id]);
@@ -73,8 +82,8 @@ it('menolak approve jika kepemilikan jadwal tujuan sudah berubah sejak pengajuan
     $karyawanLain = Karyawan::factory()->for($this->instansi)->create();
     $shift = Shift::factory()->for($this->instansi)->create();
 
-    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
-    $jadwalB = Jadwal::factory()->for($karyawanTujuanAsli)->for($shift)->create(['tanggal' => '2026-08-02']);
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => $this->tglA]);
+    $jadwalB = Jadwal::factory()->for($karyawanTujuanAsli)->for($shift)->create(['tanggal' => $this->tglB]);
 
     $tukar = TukarJadwal::factory()
         ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
@@ -93,12 +102,12 @@ it('gagal tukar jika salah satu karyawan sudah punya jadwal sendiri di tanggal p
     $karyawanB = Karyawan::factory()->for($this->instansi)->create();
     $shift = Shift::factory()->for($this->instansi)->create();
 
-    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
-    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => $this->tglA]);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => $this->tglB]);
 
-    // karyawanB SUDAH punya jadwal lain di tanggal yang sama dengan jadwalA (2026-08-01)
-    // ini bikin unique constraint (karyawan_id, tanggal) bentrok pas swap
-    Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-01']);
+    // karyawanB SUDAH punya jadwal lain di tanggal yang sama dengan jadwalA.
+    // Ini bikin unique constraint (karyawan_id, tanggal) bentrok pas swap.
+    Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => $this->tglA]);
 
     $tukar = TukarJadwal::factory()
         ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
@@ -109,13 +118,13 @@ it('gagal tukar jika salah satu karyawan sudah punya jadwal sendiri di tanggal p
 it('snapshot kolom terisi otomatis saat create, tidak perlu diisi manual', function () {
     $karyawan = Karyawan::factory()->for($this->instansi)->create();
     $shift = Shift::factory()->for($this->instansi)->create();
-    $jadwal = Jadwal::factory()->for($karyawan)->for($shift)->create(['tanggal' => '2026-08-10']);
+    $jadwal = Jadwal::factory()->for($karyawan)->for($shift)->create(['tanggal' => $this->tglA]);
 
     $tukar = TukarJadwal::factory()
-        ->create(['jadwal_id' => $jadwal->id, 'tanggal_baru' => '2026-08-15']);
+        ->create(['jadwal_id' => $jadwal->id, 'tanggal_baru' => $this->tglC]);
 
     expect($tukar->karyawan_pengaju_id)->toBe($karyawan->id)
-        ->and($tukar->tanggal_asal->toDateString())->toBe('2026-08-10')
+        ->and($tukar->tanggal_asal->toDateString())->toBe($this->tglA->toDateString())
         ->and($tukar->shift_asal_id)->toBe($shift->id);
 });
 
@@ -126,7 +135,7 @@ it('isPindahSendiri true kalau jadwal_tujuan_id kosong', function () {
         ->create();
 
     $tukar = TukarJadwal::factory()
-        ->create(['jadwal_id' => $jadwal->id, 'tanggal_baru' => '2026-08-20']);
+        ->create(['jadwal_id' => $jadwal->id, 'tanggal_baru' => $this->tglC]);
 
     expect($tukar->isPindahSendiri())->toBeTrue();
 });
@@ -142,6 +151,92 @@ it('isPindahSendiri false kalau jadwal_tujuan_id terisi', function () {
     expect($tukar->isPindahSendiri())->toBeFalse();
 });
 
+// ── Tenggat H-1 (2 Des 2026) ─────────────────────────────────────────────
+
+it('tanggalTerdekat mengambil yang paling awal dari tanggal yang terlibat', function () {
+    $karyawanA = Karyawan::factory()->for($this->instansi)->create();
+    $karyawanB = Karyawan::factory()->for($this->instansi)->create();
+    $shift = Shift::factory()->for($this->instansi)->create();
+
+    // Tanggal tujuan LEBIH AWAL dari tanggal asal — admin bisa membuat
+    // yang beda lewat panel, walau FE mengunci keduanya sama.
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => $this->tglC]);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => $this->tglA]);
+
+    $tukar = TukarJadwal::factory()
+        ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
+
+    expect($tukar->tanggalTerdekat()->toDateString())->toBe($this->tglA->toDateString());
+});
+
+it('lewatTenggat true kalau tanggalnya hari ini — H-1 sudah habis', function () {
+    $karyawan = Karyawan::factory()->for($this->instansi)->create();
+    $jadwal = Jadwal::factory()
+        ->for($karyawan)
+        ->for(Shift::factory()->for($this->instansi))
+        ->create(['tanggal' => today()]);
+
+    $tukar = TukarJadwal::factory()
+        ->create(['jadwal_id' => $jadwal->id, 'tanggal_baru' => today()->addDays(3)]);
+
+    // Keputusan RS: sampai hari H belum direspon = tidak bisa diproses lagi.
+    // Yang bersangkutan mungkin sudah berangkat, atau sudah tidak berangkat.
+    expect($tukar->lewatTenggat())->toBeTrue();
+});
+
+it('lewatTenggat false kalau tanggalnya masih besok', function () {
+    $karyawan = Karyawan::factory()->for($this->instansi)->create();
+    $jadwal = Jadwal::factory()
+        ->for($karyawan)
+        ->for(Shift::factory()->for($this->instansi))
+        ->create(['tanggal' => today()->addDay()]);
+
+    $tukar = TukarJadwal::factory()
+        ->create(['jadwal_id' => $jadwal->id, 'tanggal_baru' => today()->addDays(3)]);
+
+    // H-1 tepat: masih boleh.
+    expect($tukar->lewatTenggat())->toBeFalse();
+});
+
+it('approveAndSwap menolak pengajuan yang sudah lewat tenggat', function () {
+    $karyawan = Karyawan::factory()->for($this->instansi)->create();
+    $jadwal = Jadwal::factory()
+        ->for($karyawan)
+        ->for(Shift::factory()->for($this->instansi))
+        ->create(['tanggal' => today()->subDays(3)]);
+
+    $tukar = TukarJadwal::factory()
+        ->create(['jadwal_id' => $jadwal->id, 'tanggal_baru' => today()->subDay()]);
+
+    expect(fn () => $tukar->approveAndSwap($this->admin))
+        ->toThrow(\App\Exceptions\TukarJadwalKonflikException::class);
+
+    expect($tukar->fresh()->status)->toBe('menunggu_admin')
+        ->and($jadwal->fresh()->tanggal->toDateString())->toBe(today()->subDays(3)->toDateString());
+});
+
+it('responRekan menolak pengajuan yang sudah lewat tenggat', function () {
+    $karyawanA = Karyawan::factory()->for($this->instansi)->create();
+    $karyawanB = Karyawan::factory()->for($this->instansi)->create();
+    $shift = Shift::factory()->for($this->instansi)->create();
+
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => today()->subDays(2)]);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => today()->subDay()]);
+
+    $tukar = TukarJadwal::factory()->create([
+        'jadwal_id' => $jadwalA->id,
+        'jadwal_tujuan_id' => $jadwalB->id,
+        'status' => 'menunggu_rekan',
+    ]);
+
+    // Rekan baru membuka aplikasi setelah tanggalnya lewat. Menyetujui
+    // sekarang tidak ada gunanya, dan pesannya menyebut jalan keluarnya.
+    expect(fn () => $tukar->responRekan($karyawanB, true))
+        ->toThrow(\App\Exceptions\TukarJadwalKonflikException::class);
+
+    expect($tukar->fresh()->status)->toBe('menunggu_rekan');
+});
+
 // ── fase 96: jejak libur nasional ────────────────────────────────────────
 
 it('mode tukar: jejak libur nasional yang diserap masuk ke baris yang menempati slotnya', function () {
@@ -152,29 +247,29 @@ it('mode tukar: jejak libur nasional yang diserap masuk ke baris yang menempati 
     // Dua libur nasional berbeda nama, satu di tiap tanggal — kalau jejaknya
     // tertukar antar baris, nama yang muncul akan terbalik dan test ini merah.
     HariLibur::create([
-        'instansi_id' => $this->instansi->id, 'tanggal' => '2026-08-01',
+        'instansi_id' => $this->instansi->id, 'tanggal' => $this->tglA->toDateString(),
         'nama' => 'Tahun Baru Islam', 'is_cuti_bersama' => false,
     ]);
     HariLibur::create([
-        'instansi_id' => $this->instansi->id, 'tanggal' => '2026-08-02',
+        'instansi_id' => $this->instansi->id, 'tanggal' => $this->tglB->toDateString(),
         'nama' => 'HUT RI', 'is_cuti_bersama' => false,
     ]);
 
-    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
-    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => $this->tglA]);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => $this->tglB]);
 
     // A libur nasional di tanggal B, B libur nasional di tanggal A — keduanya
     // diserap saat swap.
-    Jadwal::factory()->liburNasional()->for($karyawanA)->create(['tanggal' => '2026-08-02']);
-    Jadwal::factory()->liburNasional()->for($karyawanB)->create(['tanggal' => '2026-08-01']);
+    Jadwal::factory()->liburNasional()->for($karyawanA)->create(['tanggal' => $this->tglB]);
+    Jadwal::factory()->liburNasional()->for($karyawanB)->create(['tanggal' => $this->tglA]);
 
     $tukar = TukarJadwal::factory()
         ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
 
     $tukar->approveAndSwap($this->admin);
 
-    // jadwalB berakhir di (karyawanA, 2026-08-02) -> jejaknya HUT RI
-    // jadwalA berakhir di (karyawanB, 2026-08-01) -> jejaknya Tahun Baru Islam
+    // jadwalB berakhir di (karyawanA, tglB) -> jejaknya HUT RI
+    // jadwalA berakhir di (karyawanB, tglA) -> jejaknya Tahun Baru Islam
     expect($jadwalB->fresh()->keterangan)->toContain('HUT RI')
         ->and($jadwalB->fresh()->keterangan)->not->toContain('Tahun Baru Islam')
         ->and($jadwalA->fresh()->keterangan)->toContain('Tahun Baru Islam')
@@ -186,11 +281,11 @@ it('mode tukar: libur MINGGUAN yang diserap tidak meninggalkan jejak apa pun', f
     $karyawanB = Karyawan::factory()->for($this->instansi)->create();
     $shift = Shift::factory()->for($this->instansi)->create();
 
-    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => $this->tglA]);
     $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)
-        ->create(['tanggal' => '2026-08-02', 'keterangan' => 'Otomatis dari generator jadwal bulanan']);
+        ->create(['tanggal' => $this->tglB, 'keterangan' => 'Otomatis dari generator jadwal bulanan']);
 
-    Jadwal::factory()->libur()->for($karyawanA)->create(['tanggal' => '2026-08-02']);
+    Jadwal::factory()->libur()->for($karyawanA)->create(['tanggal' => $this->tglB]);
 
     $tukar = TukarJadwal::factory()
         ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
@@ -206,15 +301,15 @@ it('mode tukar: jejak di-append, keterangan lama tidak hilang', function () {
     $shift = Shift::factory()->for($this->instansi)->create();
 
     HariLibur::create([
-        'instansi_id' => $this->instansi->id, 'tanggal' => '2026-08-02',
+        'instansi_id' => $this->instansi->id, 'tanggal' => $this->tglB->toDateString(),
         'nama' => 'HUT RI', 'is_cuti_bersama' => false,
     ]);
 
-    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => $this->tglA]);
     $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)
-        ->create(['tanggal' => '2026-08-02', 'keterangan' => 'Otomatis dari generator jadwal bulanan']);
+        ->create(['tanggal' => $this->tglB, 'keterangan' => 'Otomatis dari generator jadwal bulanan']);
 
-    Jadwal::factory()->liburNasional()->for($karyawanA)->create(['tanggal' => '2026-08-02']);
+    Jadwal::factory()->liburNasional()->for($karyawanA)->create(['tanggal' => $this->tglB]);
 
     $tukar = TukarJadwal::factory()
         ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
@@ -231,18 +326,18 @@ it('mode pindah: baris libur nasional ditimpa, flag-nya tidak ikut terbawa ke ba
     $shift = Shift::factory()->for($this->instansi)->create();
 
     HariLibur::create([
-        'instansi_id' => $this->instansi->id, 'tanggal' => '2026-08-05',
+        'instansi_id' => $this->instansi->id, 'tanggal' => $this->tglC->toDateString(),
         'nama' => 'HUT RI', 'is_cuti_bersama' => false,
     ]);
 
     $jadwalKerja = Jadwal::factory()->for($karyawan)->for($shift)
-        ->create(['tanggal' => '2026-08-01', 'jenis' => Jadwal::JENIS_REGULER]);
+        ->create(['tanggal' => $this->tglA, 'jenis' => Jadwal::JENIS_REGULER]);
 
     $liburNasional = Jadwal::factory()->liburNasional()->for($karyawan)
-        ->create(['tanggal' => '2026-08-05']);
+        ->create(['tanggal' => $this->tglC]);
 
     $tukar = TukarJadwal::factory()
-        ->create(['jadwal_id' => $jadwalKerja->id, 'tanggal_baru' => '2026-08-05']);
+        ->create(['jadwal_id' => $jadwalKerja->id, 'tanggal_baru' => $this->tglC]);
 
     $tukar->approveAndSwap($this->admin);
 
@@ -257,7 +352,7 @@ it('mode pindah: baris libur nasional ditimpa, flag-nya tidak ikut terbawa ke ba
     expect($jadwalKerja->fresh()->jenis)->toBe(Jadwal::JENIS_LIBUR)
         ->and($jadwalKerja->fresh()->shift_id)->toBeNull()
         ->and($jadwalKerja->fresh()->libur_nasional)->toBeFalse()
-        ->and($jadwalKerja->fresh()->tanggal->toDateString())->toBe('2026-08-01');
+        ->and($jadwalKerja->fresh()->tanggal->toDateString())->toBe($this->tglA->toDateString());
 });
 
 it('liburNasionalYangTerdampak hanya menghitung baris libur nasional, bukan libur mingguan', function () {
@@ -266,15 +361,15 @@ it('liburNasionalYangTerdampak hanya menghitung baris libur nasional, bukan libu
     $shift = Shift::factory()->for($this->instansi)->create();
 
     HariLibur::create([
-        'instansi_id' => $this->instansi->id, 'tanggal' => '2026-08-02',
+        'instansi_id' => $this->instansi->id, 'tanggal' => $this->tglB->toDateString(),
         'nama' => 'HUT RI', 'is_cuti_bersama' => false,
     ]);
 
-    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
-    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => $this->tglA]);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => $this->tglB]);
 
-    Jadwal::factory()->liburNasional()->for($karyawanA)->create(['tanggal' => '2026-08-02']);
-    Jadwal::factory()->libur()->for($karyawanB)->create(['tanggal' => '2026-08-01']);
+    Jadwal::factory()->liburNasional()->for($karyawanA)->create(['tanggal' => $this->tglB]);
+    Jadwal::factory()->libur()->for($karyawanB)->create(['tanggal' => $this->tglA]);
 
     $tukar = TukarJadwal::factory()
         ->create(['jadwal_id' => $jadwalA->id, 'jadwal_tujuan_id' => $jadwalB->id]);
@@ -291,11 +386,11 @@ it('liburNasionalYangTerdampak kosong kalau tidak ada libur nasional yang terlib
     $karyawan = Karyawan::factory()->for($this->instansi)->create();
     $shift = Shift::factory()->for($this->instansi)->create();
 
-    $jadwalKerja = Jadwal::factory()->for($karyawan)->for($shift)->create(['tanggal' => '2026-08-01']);
-    Jadwal::factory()->libur()->for($karyawan)->create(['tanggal' => '2026-08-05']);
+    $jadwalKerja = Jadwal::factory()->for($karyawan)->for($shift)->create(['tanggal' => $this->tglA]);
+    Jadwal::factory()->libur()->for($karyawan)->create(['tanggal' => $this->tglC]);
 
     $tukar = TukarJadwal::factory()
-        ->create(['jadwal_id' => $jadwalKerja->id, 'tanggal_baru' => '2026-08-05']);
+        ->create(['jadwal_id' => $jadwalKerja->id, 'tanggal_baru' => $this->tglC]);
 
     expect($tukar->liburNasionalYangTerdampak())->toBeEmpty()
         ->and($tukar->ringkasanLiburNasionalTerdampak())->toBeNull();
@@ -308,8 +403,8 @@ it('approvePaksa menukar jadwal tanpa rekan merespons', function () {
     $karyawanB = Karyawan::factory()->for($this->instansi)->create();
     $shift = Shift::factory()->for($this->instansi)->create();
 
-    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
-    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => $this->tglA]);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => $this->tglB]);
 
     $tukar = TukarJadwal::factory()->create([
         'jadwal_id' => $jadwalA->id,
@@ -331,8 +426,8 @@ it('approvePaksa meninggalkan jejak di catatan approval', function () {
     $karyawanB = Karyawan::factory()->for($this->instansi)->create();
     $shift = Shift::factory()->for($this->instansi)->create();
 
-    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
-    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => $this->tglA]);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => $this->tglB]);
 
     $tukar = TukarJadwal::factory()->create([
         'jadwal_id' => $jadwalA->id,
@@ -370,12 +465,12 @@ it('approvePaksa mengembalikan status ke menunggu_rekan kalau swap gagal', funct
     $karyawanB = Karyawan::factory()->for($this->instansi)->create();
     $shift = Shift::factory()->for($this->instansi)->create();
 
-    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => '2026-08-01']);
-    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-02']);
+    $jadwalA = Jadwal::factory()->for($karyawanA)->for($shift)->create(['tanggal' => $this->tglA]);
+    $jadwalB = Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => $this->tglB]);
 
     // karyawanB sudah punya jadwal KERJA di tanggal pasangannya — swap
     // ditolak approveAndSwap().
-    Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => '2026-08-01']);
+    Jadwal::factory()->for($karyawanB)->for($shift)->create(['tanggal' => $this->tglA]);
 
     $tukar = TukarJadwal::factory()->create([
         'jadwal_id' => $jadwalA->id,

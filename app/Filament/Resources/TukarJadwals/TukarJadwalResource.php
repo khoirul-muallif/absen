@@ -33,10 +33,18 @@ class TukarJadwalResource extends Resource
      * puluhan cuti menjelang Lebaran akan membanjiri lonceng sampai
      * admin berhenti membacanya. Badge tidak pernah membanjir, dan
      * menjawab pertanyaan yang sebenarnya: "berapa yang menunggu saya".
+     *
+     * Yang sudah lewat tenggat TIDAK dihitung (2 Des 2026): approve-nya
+     * akan ditolak approveAndSwap(), jadi memasukkannya ke badge berarti
+     * menyuruh admin membuka sesuatu yang tidak bisa dia kerjakan.
+     * Membersihkannya ada di filter "Lewat tenggat" di tabel.
      */
     public static function getNavigationBadge(): ?string
     {
-        $jumlah = static::getModel()::pending()->count();
+        $jumlah = static::getModel()::pending()
+            ->get()
+            ->reject(fn (TukarJadwal $t) => $t->lewatTenggat())
+            ->count();
 
         return $jumlah > 0 ? (string) $jumlah : null;
     }

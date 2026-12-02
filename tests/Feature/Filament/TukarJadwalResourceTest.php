@@ -397,11 +397,11 @@ it('approveAndSwap menandai kedua Jadwal sumber=manual, tidak tertimpa generator
 
     $jadwalA = \App\Models\Jadwal::factory()->create([
         'karyawan_id' => $pengaju->id, 'shift_id' => $shift->id,
-        'tanggal' => '2026-10-10', 'jenis' => 'piket', 'sumber' => 'generate',
+        'tanggal' => today()->addDays(10), 'jenis' => 'piket', 'sumber' => 'generate',
     ]);
     $jadwalB = \App\Models\Jadwal::factory()->create([
         'karyawan_id' => $tujuan->id, 'shift_id' => $shift->id,
-        'tanggal' => '2026-10-11', 'jenis' => 'piket', 'sumber' => 'generate',
+        'tanggal' => today()->addDays(11), 'jenis' => 'piket', 'sumber' => 'generate',
     ]);
 
     $tukar = \App\Models\TukarJadwal::create([
