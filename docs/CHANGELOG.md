@@ -3,6 +3,72 @@
 > History detail per-fase. **Jangan upload file ini ke chat baru** — cukup dibuka lokal, atau minta Claude baca kalau lagi butuh nelusurin keputusan/bug lama. Ringkasan status terkini ada di `PROJECT_CONTEXT.md`.
 
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
+
+---
+## fase 107: sisi karyawan untuk Cuti
+
+Commit `87d40a0`. Sisi FE: `2a68dbc`.
+
+Melanjutkan pola fase 106 — aturan backend berubah beberapa hari lalu,
+sisi karyawannya belum dilihat utuh. Kali ini Cuti, yang fallback
+kuotanya dicabut di fase 100 dan `belum_berhak` ditambahkan di fase 102.
+
+### Membandingkan dua keadaan berdampingan
+
+Pembedaan "belum berhak" dari "kuota habis" dibuat 1 Des, tapi belum
+pernah dilihat bersebelahan — dan itu satu-satunya cara memastikan
+bedanya terasa bagi orang yang tidak tahu konteksnya.
+
+Data dummy punya 89 periode belum-berhak, tapi **nol** yang kuotanya
+habis: cuti acak porsinya kecil (10% karyawan, 1–3 hari), jadi tidak ada
+yang pernah mencapai 6 hari sesemester.
+
+Dibuat satu lewat tinker, lalu dibandingkan:
+
+- **Belum berhak** — merah dengan ikon gembok, muncul begitu jenis
+  dipilih tanpa perlu tanggal, tombol Ajukan mati.
+- **Kuota habis** — oranye setelah rentang dipilih, tombol tetap hidup,
+  backend yang menolak dengan pesan yang menyebut pending lain.
+- **Kuota habis + bentrok tanggal** — oranye dan merah berdampingan, dan
+  merah yang mematikan tombol.
+
+Yang ketiga itu bukti terbaik bahwa bahasa warnanya konsisten: dua
+peringatan dengan akibat berbeda terlihat berbeda.
+
+### "Cuti Sakit (sisa 0 hari)"
+
+Dan di situ ketahuan bug yang kena semua platform. Cuti Sakit,
+Melahirkan, dan Menikah punya `potong_kuota = false` — tidak ada batasnya
+sama sekali. Tapi `default_kuota` Cuti Sakit adalah 0, jadi dropdown
+berbunyi "Cuti Sakit (sisa 0 hari)" dan memilih rentang memunculkan
+peringatan oranye "sisa kuota cuma 0 hari".
+
+Karyawan yang membacanya akan mengira jatah sakitnya habis, padahal
+backend tidak pernah memeriksa kuota untuk jenis ini. Dan justru jenis
+inilah jalan keluar bagi yang kuota tahunannya habis.
+
+Diperbaiki dengan memakai `potongKuota` yang sudah ada di model, di dua
+tempat: label dropdown dan ringkasan kuota.
+
+Terbukti di panel: Budi yang kuota tahunannya habis berhasil mengajukan
+Cuti Menikah 8 hari.
+
+### Data dummy yang bisa memperagakan dirinya
+
+`SimulasiMassalSeeder` sekarang menghabiskan kuota satu karyawan — yang
+pertama ditemukan, dan di data dummy itu Budi, akun yang sudah dikenal.
+
+Lewat kolom `terpakai`, bukan dengan membuat cuti approved sebanyak
+kuotanya: cuti approved ikut menulis Jadwal dan Absensi, dan enam hari
+libur mendadak di tengah window mengacaukan rekap.
+
+Pola yang sama dengan tiga keadaan TukarJadwal (fase 105) dan hari libur
+mendatang (3 Des) — **data dummy yang tidak bisa memperagakan fiturnya
+sendiri adalah utang yang menagih tiap sesi.**
+
+
+867 test, 2461 assertions.
+
 ---
 ## fase 106: sisi karyawan menyusul tenggat
 
