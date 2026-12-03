@@ -4,7 +4,7 @@
 > file ini tetep pendek dan gampang di-scan. Detail alasan/histori tetap di
 > CHANGELOG.md, bukan di sini.
 
-**Terakhir dibersihkan:** 2 Desember 2026 (setelah fase 101)
+**Terakhir dibersihkan:** 3 Desember 2026 (setelah fase 101)
 
 ## Posisi sekarang
 
@@ -73,48 +73,5 @@ sesi sendiri, dan tidak ada yang bisa digarap sambil lalu.
       tertua 5 hari). Butuh filter umur, bukan sekadar status — itu
       sebabnya sengaja tidak dimasukkan ke badge. Dicatat 9 Nov 2026.
 
-- [ ] Tambah accessor `Lembur::getDurasiMenitAttribute()` (computed, bukan
-      kolom DB) kalau nanti ada kebutuhan laporan/payroll lembur — aware
-      kasus lintas tengah malam (jam_selesai < jam_mulai → +1 hari).
-
-- [ ] **`jadwals.libur_nasional` ditulis empat tempat, dibaca nol** —
-      diperiksa 2 Des 2026 setelah panel TukarJadwal pindah ke
-      `hari_liburs` (fase 104). Yang masih menulisnya: dua generator,
-      `TerapkanHariLibur`, `approveAndSwap()`, dan command backfill.
-      Yang membacanya untuk mengambil keputusan: tidak ada.
-
-      BUKAN kolom mati seperti `is_tahunan` (fase 100). Bedanya: kolom
-      ini pernah punya pembaca, lalu semuanya pindah ke sumber yang lebih
-      benar dalam tiga hari. Yang hilang bukan kolomnya, melainkan
-      pertanyaan yang dia jawab — "baris ini libur KARENA libur nasional,
-      bukan karena pola".
-
-      Pertanyaan itu bisa berguna lagi, mis. laporan yang membedakan
-      alasan libur. Dan kalau kolomnya dihapus lalu ternyata dibutuhkan,
-      backfill-nya mustahil: informasinya hilang bersama kolomnya,
-      karena `hari_liburs` tidak tahu baris mana yang liburnya datang
-      dari pola.
-
-      Jadi DIPERTAHANKAN dengan sadar, bukan karena terlupa. Kalau dalam
-      beberapa bulan tetap tidak ada pembacanya, pertimbangkan menghapus.
-
-      Konsekuensi sampingan: inkonsistensi generator-vs-backfill yang
-      dicatat sebelumnya (generator bulanan menulis `false` untuk libur
-      mingguan di tanggal merah, backfill menulis `true`) sekarang tidak
-      berakibat apa-apa. Tidak perlu diperbaiki selama tidak ada pembaca.
-      Dicatat 30 Nov 2026, ditulis ulang 2 Des.
-
-- [ ] **Tabel panel menuntut scroll horizontal di layar biasa** —
-      terlihat di Tukar Jadwal 2 Des 2026: sembilan kolom plus menu aksi
-      membuat kolom terakhir terpotong, dan kolom "Alasan" membungkus jadi
-      lima baris sehingga tiap baris tabel setinggi tiga baris teks.
-
-      Filament tidak mengatur lebar kolom sendiri. Yang bisa dilakukan:
-      `toggleable(isToggledHiddenByDefault: true)` untuk kolom yang jarang
-      dibaca (Shift semula, Disetujui oleh), `limit()` yang lebih pendek
-      untuk Alasan, atau menggabungkan Tanggal + Shift jadi satu kolom.
-
-      Berlaku juga untuk tabel lain yang kolomnya banyak — Karyawan dan
-      Kuota Cuti. Dicatat 2 Des 2026.
 
 
