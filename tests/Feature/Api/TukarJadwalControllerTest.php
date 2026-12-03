@@ -718,3 +718,89 @@ it('menolak tukar beda tanggal kalau existing di asal (milik rekan tujuan) berje
     ])->assertStatus(422)
         ->assertJsonPath('message', 'Tidak bisa ditukar: salah satu karyawan sudah punya jadwal KERJA sendiri di tanggal pasangannya.');
 });
+
+it('riwayat menandai pengajuan yang sudah lewat tenggat', function () {
+    $karyawan = Karyawan::factory()->create(['instansi_id' => $this->instansi->id]);
+    $rekan = Karyawan::factory()->create(['instansi_id' => $this->instansi->id]);
+
+    // Snapshot tanggal diisi booted() DARI JADWAL, jadi jadwalnya yang
+    // harus bertanggal lampau — memberikannya lewat create() dibuang.
+    $jadwalLewat = Jadwal::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $this->shift->id,
+        'tanggal' => today()->subDays(3),
+    ]);
+    $jadwalRekanLewat = Jadwal::factory()->create([
+        'karyawan_id' => $rekan->id,
+        'shift_id' => $this->shift->id,
+        'tanggal' => today()->subDays(3),
+    ]);
+
+    TukarJadwal::create([
+        'jadwal_id' => $jadwalLewat->id,
+        'jadwal_tujuan_id' => $jadwalRekanLewat->id,
+        'alasan' => 'uji',
+        'status' => 'menunggu_rekan',
+    ]);
+
+    loginKaryawanSebagai($karyawan);
+
+    $response = $this->getJson('/api/tukar-jadwal')->assertOk();
+
+    expect($response->json('data.records.0.lewat_tenggat'))->toBeTrue();
+});
+
+it('riwayat tidak menandai pengajuan yang masih dalam tenggat', function () {
+    $karyawan = Karyawan::factory()->create(['instansi_id' => $this->instansi->id]);
+    $rekan = Karyawan::factory()->create(['instansi_id' => $this->instansi->id]);
+
+    $jadwal = Jadwal::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $this->shift->id,
+        'tanggal' => today()->addDays(10),
+    ]);
+    $jadwalRekan = Jadwal::factory()->create([
+        'karyawan_id' => $rekan->id,
+        'shift_id' => $this->shift->id,
+        'tanggal' => today()->addDays(10),
+    ]);
+
+    TukarJadwal::create([
+        'jadwal_id' => $jadwal->id,
+        'jadwal_tujuan_id' => $jadwalRekan->id,
+        'alasan' => 'uji',
+        'status' => 'menunggu_rekan',
+    ]);
+
+    loginKaryawanSebagai($karyawan);
+
+    $response = $this->getJson('/api/tukar-jadwal')->assertOk();
+
+    expect($response->json('data.records.0.lewat_tenggat'))->toBeFalse();
+});
+
+it('pengajuan yang sudah approved tidak ditandai lewat tenggat', function () {
+    $karyawan = Karyawan::factory()->create(['instansi_id' => $this->instansi->id]);
+
+    $jadwal = Jadwal::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $this->shift->id,
+        'tanggal' => today()->subDays(5),
+    ]);
+
+    // Tanggalnya memang sudah lewat — tapi pengajuannya sudah selesai,
+    // tidak menunggu siapa pun. Menandainya "lewat tenggat" di riwayat
+    // akan terbaca seperti ada yang gagal.
+    TukarJadwal::create([
+        'jadwal_id' => $jadwal->id,
+        'tanggal_baru' => today()->subDays(2),
+        'alasan' => 'uji',
+        'status' => 'approved',
+    ]);
+
+    loginKaryawanSebagai($karyawan);
+
+    $response = $this->getJson('/api/tukar-jadwal')->assertOk();
+
+    expect($response->json('data.records.0.lewat_tenggat'))->toBeFalse();
+});

@@ -325,6 +325,15 @@ class TukarJadwalController extends Controller
             'mode' => $t->isPindahSendiri() ? 'pindah' : 'tukar',
             'status' => $t->status,
             'alasan' => $t->alasan,
+            // Dihitung backend, bukan FE: aturan tenggatnya (H-1, acuan
+            // tanggal paling awal) hidup di TukarJadwal::lewatTenggat().
+            // Menyalinnya ke Dart berarti dua tempat yang harus ikut
+            // berubah kalau RS mengubah tenggatnya.
+            //
+            // Cuma relevan selama masih pending — yang sudah approved atau
+            // ditolak tidak menunggu siapa pun.
+            'lewat_tenggat' => in_array($t->status, ['menunggu_rekan', 'menunggu_admin'], true)
+                && $t->lewatTenggat(),
             'jadwal_asal' => [
                 'tanggal' => $t->tanggal_asal->format('d M Y'),
                 'shift' => $t->shiftAsal?->nama_shift,
