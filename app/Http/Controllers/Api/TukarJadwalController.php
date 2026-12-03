@@ -42,7 +42,7 @@ class TukarJadwalController extends Controller
         if (self::isLewat($jadwal->tanggal)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Tidak bisa mengajukan tukar/pindah untuk jadwal yang sudah lewat.',
+                'message' => 'Jadwal ini sudah lewat tenggat. Pengajuan tukar/pindah paling lambat sehari sebelum tanggalnya.',
             ], 422);
         }
 
@@ -77,7 +77,7 @@ class TukarJadwalController extends Controller
         if (self::isLewat($tanggalBaru)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Tidak bisa memindah ke tanggal yang sudah lewat.',
+                'message' => 'Tanggal tujuan sudah lewat tenggat. Pemindahan paling lambat diajukan sehari sebelum tanggalnya.',
             ], 422);
         }
 
@@ -124,7 +124,7 @@ class TukarJadwalController extends Controller
         if (self::isLewat($jadwalTujuan->tanggal)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Jadwal rekan tujuan sudah lewat, tidak bisa ditukar.',
+                'message' => 'Jadwal rekan tujuan sudah lewat tenggat. Pengajuan paling lambat sehari sebelum tanggalnya.',
             ], 422);
         }
 
@@ -348,9 +348,18 @@ class TukarJadwalController extends Controller
      * di tukar/pindah jadwal, baik sisi asal maupun tujuan. Jendela mundur
      * 30 hari yang sebelumnya ada di FE cuma kemudahan testing, bukan
      * keputusan bisnis -- dicabut sepenuhnya di sini.
+     *
+     * DIPERKETAT 3 Des 2026 dari lt() jadi lte(): tenggat H-1 (fase 105)
+     * memakai lte(), jadi pengajuan untuk HARI INI lolos di sini lalu mati
+     * di model — karyawan dapat "berhasil diajukan", rekannya dapat
+     * notifikasi, dan tidak ada yang bisa memprosesnya. Satu hari selisih
+     * yang membuat pengajuan lahir langsung mati.
+     *
+     * Aturannya sekarang satu: kalau tanggalnya hari ini atau sebelumnya,
+     * sudah terlambat.
      */
     private static function isLewat(\Carbon\Carbon $tanggal): bool
     {
-        return $tanggal->copy()->startOfDay()->lt(now()->startOfDay());
+        return $tanggal->copy()->startOfDay()->lte(now()->startOfDay());
     }
 }

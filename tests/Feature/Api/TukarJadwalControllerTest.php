@@ -508,15 +508,18 @@ it('menolak pindah kalau jadwal asal tanggalnya sudah lewat', function () {
         'tanggal_baru' => today()->addDays(10)->toDateString(),
         'alasan' => 'Test',
     ])->assertStatus(422)
-        ->assertJsonPath('message', 'Tidak bisa mengajukan tukar/pindah untuk jadwal yang sudah lewat.');
+        ->assertJsonPath('message', 'Jadwal ini sudah lewat tenggat. Pengajuan tukar/pindah paling lambat sehari sebelum tanggalnya.');
 });
 
 it('menolak pindah kalau tanggal_baru sudah lewat', function () {
     $karyawan = Karyawan::factory()->create(['instansi_id' => $this->instansi->id]);
+    // Asalnya mendatang supaya yang menolak benar-benar tanggal TUJUAN,
+    // bukan tenggat jadwal asal — sejak isLewat() diperketat ke lte()
+    // (3 Des 2026), today() sudah terhitung lewat.
     $jadwal = Jadwal::factory()->create([
         'karyawan_id' => $karyawan->id,
         'shift_id' => $this->shift->id,
-        'tanggal' => today(),
+        'tanggal' => today()->addDays(3),
     ]);
 
     loginKaryawanSebagai($karyawan);
@@ -527,7 +530,7 @@ it('menolak pindah kalau tanggal_baru sudah lewat', function () {
         'tanggal_baru' => today()->subDay()->toDateString(),
         'alasan' => 'Test',
     ])->assertStatus(422)
-        ->assertJsonPath('message', 'Tidak bisa memindah ke tanggal yang sudah lewat.');
+        ->assertJsonPath('message', 'Tanggal tujuan sudah lewat tenggat. Pemindahan paling lambat diajukan sehari sebelum tanggalnya.');
 });
 
 it('menolak tukar kalau jadwal tujuan tanggalnya sudah lewat', function () {
@@ -537,7 +540,7 @@ it('menolak tukar kalau jadwal tujuan tanggalnya sudah lewat', function () {
     $jadwalAsal = Jadwal::factory()->create([
         'karyawan_id' => $pengaju->id,
         'shift_id' => $this->shift->id,
-        'tanggal' => today(),
+        'tanggal' => today()->addDays(3),
     ]);
     $jadwalTujuan = Jadwal::factory()->create([
         'karyawan_id' => $tujuan->id,
@@ -553,7 +556,31 @@ it('menolak tukar kalau jadwal tujuan tanggalnya sudah lewat', function () {
         'jadwal_tujuan_id' => $jadwalTujuan->id,
         'alasan' => 'Test',
     ])->assertStatus(422)
-        ->assertJsonPath('message', 'Jadwal rekan tujuan sudah lewat, tidak bisa ditukar.');
+        ->assertJsonPath('message', 'Jadwal rekan tujuan sudah lewat tenggat. Pengajuan paling lambat sehari sebelum tanggalnya.');
+});
+
+it('menolak pengajuan untuk tanggal HARI INI — tenggat H-1', function () {
+    $karyawan = Karyawan::factory()->create(['instansi_id' => $this->instansi->id]);
+    $jadwal = Jadwal::factory()->create([
+        'karyawan_id' => $karyawan->id,
+        'shift_id' => $this->shift->id,
+        'tanggal' => today(),
+    ]);
+
+    loginKaryawanSebagai($karyawan);
+
+    // Sebelum 3 Des 2026 ini LOLOS: controller memakai lt() sementara
+    // TukarJadwal::lewatTenggat() memakai lte(). Pengajuannya tersimpan,
+    // rekannya dapat notifikasi, lalu tidak ada yang bisa memprosesnya —
+    // lahir langsung mati.
+    $this->postJson('/api/tukar-jadwal', [
+        'mode' => 'pindah',
+        'jadwal_id' => $jadwal->id,
+        'tanggal_baru' => today()->addDays(10)->toDateString(),
+        'alasan' => 'Test',
+    ])->assertStatus(422);
+
+    $this->assertDatabaseEmpty('tukar_jadwals');
 });
 
 it('bisa mengajukan tukar beda tanggal kalau existing di tujuan berjenis libur', function () {
