@@ -22,28 +22,23 @@ class CutisTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->columns([
+             ->columns([
                 TextColumn::make('karyawan.nama')
                     ->label('Karyawan')
                     ->searchable()
-                    ->sortable(),
-                TextColumn::make('jenisCuti.nama')
-                    ->label('Jenis cuti')
-                    ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->description(fn ($record) => $record->jenisCuti?->nama),
+
                 TextColumn::make('tanggal_mulai')
+                    ->label('Rentang')
                     ->date()
-                    ->sortable(),
-                TextColumn::make('tanggal_selesai')
-                    ->date()
-                    ->sortable(),
-                TextColumn::make('jumlah_hari')
-                    ->numeric()
-                    ->sortable(),
-                TextColumn::make('alasan')
-                    ->limit(30)
-                    ->tooltip(fn ($record) => $record->alasan)
-                    ->wrap(),
+                    ->sortable()
+                    // Tanggal selesai dan jumlah hari pindah ke sini (3 Des
+                    // 2026): tiga kolom untuk satu rentang membuat tabel
+                    // menuntut scroll horizontal di layar biasa.
+                    ->description(fn ($record) => 's/d ' . $record->tanggal_selesai?->format('d M Y')
+                        . ' · ' . $record->jumlah_hari . ' hari'),
+
                 TextColumn::make('status')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
@@ -52,17 +47,23 @@ class CutisTable
                         'rejected' => 'danger',
                         default => 'gray',
                     }),
+
                 TextColumn::make('approver.name')
                     ->label('Disetujui oleh')
                     ->placeholder('-')
+                    ->description(fn ($record) => $record->approved_at?->format('d M Y H:i'))
                     ->toggleable(),
-                TextColumn::make('approved_at')
-                    ->dateTime()
-                    ->sortable()
-                    ->placeholder('-')
-                    ->toggleable(),
+
+                // Alasan sudah ada di tooltip dan halaman View; wrap()-nya yang
+                // dulu membuat tiap baris setinggi tiga baris teks.
+                TextColumn::make('alasan')
+                    ->limit(40)
+                    ->tooltip(fn ($record) => $record->alasan)
+                    ->toggleable(isToggledHiddenByDefault: true),
+
                 TextColumn::make('created_at')
-                    ->dateTime()
+                    ->label('Diajukan')
+                    ->dateTime('d M Y H:i')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

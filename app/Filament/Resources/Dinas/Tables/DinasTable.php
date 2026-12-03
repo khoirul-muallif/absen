@@ -23,19 +23,17 @@ class DinasTable
                 TextColumn::make('karyawan.nama')
                     ->label('Karyawan')
                     ->searchable()
-                    ->sortable(),
-                TextColumn::make('tanggal_mulai')
-                    ->date()
-                    ->sortable(),
-                TextColumn::make('tanggal_selesai')
-                    ->date()
-                    ->sortable(),
+                    ->sortable()
+                    ->description(fn ($record) => $record->tanggal_mulai?->format('d M Y')
+                        . ' s/d ' . $record->tanggal_selesai?->format('d M Y')),
+
                 TextColumn::make('tujuan')
-                    ->searchable(),
-                TextColumn::make('keperluan')
-                    ->limit(30)
-                    ->tooltip(fn ($record) => $record->keperluan)
-                    ->wrap(),
+                    ->searchable()
+                    // Keperluan pindah ke deskripsi: dua kolom teks panjang
+                    // berdampingan yang sama-sama wrap() membuat baris
+                    // setinggi tiga baris teks (3 Des 2026).
+                    ->description(fn ($record) => str($record->keperluan)->limit(50)),
+
                 TextColumn::make('status')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
@@ -44,17 +42,16 @@ class DinasTable
                         'rejected' => 'danger',
                         default => 'gray',
                     }),
+
                 TextColumn::make('approver.name')
                     ->label('Disetujui oleh')
                     ->placeholder('-')
+                    ->description(fn ($record) => $record->approved_at?->format('d M Y H:i'))
                     ->toggleable(),
-                TextColumn::make('approved_at')
-                    ->dateTime()
-                    ->sortable()
-                    ->placeholder('-')
-                    ->toggleable(),
+
                 TextColumn::make('created_at')
-                    ->dateTime()
+                    ->label('Diajukan')
+                    ->dateTime('d M Y H:i')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
