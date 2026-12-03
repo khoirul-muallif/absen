@@ -3,6 +3,77 @@
 > History detail per-fase. **Jangan upload file ini ke chat baru** — cukup dibuka lokal, atau minta Claude baca kalau lagi butuh nelusurin keputusan/bug lama. Ringkasan status terkini ada di `PROJECT_CONTEXT.md`.
 
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
+---
+## fase 106: sisi karyawan menyusul tenggat
+
+Commit `232f64a`, `77639f6`. Sisi FE: `525881a`, `807a18a`, `75bae94`.
+
+Tenggat H-1 dibuat kemarin dari sisi admin (fase 105). Hari ini
+memeriksanya dari sisi karyawan, dan menemukan tiga hal yang belum
+mengikutinya.
+
+### Satu hari selisih yang membuat pengajuan lahir langsung mati
+
+`TukarJadwalController::isLewat()` memakai `lt()` — lebih kecil dari hari
+ini. `TukarJadwal::lewatTenggat()` memakai `lte()` — lebih kecil atau
+sama dengan.
+
+Jadi pengajuan untuk **tanggal hari ini** lolos validasi controller,
+tersimpan sebagai `menunggu_rekan`, rekannya dapat notifikasi — lalu
+tidak ada yang bisa memprosesnya. `responRekan()` dan `approveAndSwap()`
+sama-sama menolaknya.
+
+`isLewat()` diperketat ke `lte()` supaya satu aturan berlaku di kedua
+tempat. Dan pesannya menyebut tenggatnya ("paling lambat sehari sebelum
+tanggalnya") — untuk tanggal hari ini, kalimat "sudah lewat"
+membingungkan.
+
+Dua fixture test memakai `today()` sebagai tanggal asal yang sah, dan
+sekarang ditolak lebih dulu; dimajukan supaya yang diuji tetap sisi
+tujuan.
+
+### FE masih menawarkan tanggal yang pasti ditolak
+
+Kedua picker dan tombol "Ajukan Tukar/Pindah" di layar Jadwal masih
+mulai dari hari ini. User memilihnya, mengisi alasan, menekan Ajukan,
+lalu dapat snackbar merah.
+
+Semuanya mulai dari besok sekarang.
+
+Dan teks penjelas di kartu detail jadi menyesatkan: untuk jadwal piket
+hari ini, bunyinya "Jadwal Piket tidak bisa ditukar atau dipindah" —
+terbaca seperti aturan permanen, padahal piket **sebenarnya** bisa
+ditukar dan yang tidak bisa tanggalnya. Dipisah jadi dua sebab, tenggat
+diperiksa dulu karena berlaku untuk semua jenis.
+
+### Satu field, bukan aturan yang disalin
+
+Rekan yang membuka layar "Menunggu Respon Saya" melihat pengajuan yang
+sudah mati sebagai bisa disetujui. Menekan Setuju, lalu dapat pesan error
+dari backend.
+
+FE bisa menghitung sendiri dari tanggal yang sudah dikirim — tapi itu
+berarti aturan H-1 hidup di dua tempat, dan kalau RS mengubahnya jadi H-2
+keduanya harus ikut. Jadi backend mengirim `lewat_tenggat` sebagai
+boolean, sama dengan keputusan `tanggal_libur_nasional` kemarin: biarkan
+backend menjawab, FE menampilkan.
+
+Dibatasi ke status pending. Tanpa itu seluruh riwayat lama ikut
+bertanda, padahal pengajuan yang sudah approved tidak menunggu siapa pun
+— "lewat tenggat" di sana terbaca seperti ada yang gagal.
+
+Dua layar memakainya: riwayat pengaju menyebutkan pengajuannya tidak bisa
+diproses lagi (hint geser tetap ada, membatalkan satu-satunya tindakan
+yang masuk akal), dan layar Menunggu Respon mematikan tombol
+Setuju/Tolak.
+
+### Catatan
+
+Ketiga temuan ini tidak ada di todo mana pun. Semuanya muncul dari
+memeriksa konsekuensi aturan yang baru dibuat kemarin — aturan yang
+menyentuh API selalu punya sisi yang belum mengikutinya.
+
+867 test, 2461 assertions.
 
 ---
 ## fase 105: satu catatan kecil yang ternyata modul
