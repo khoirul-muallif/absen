@@ -28,28 +28,26 @@ class TukarJadwalsTable
                 TextColumn::make('karyawanPengaju.nama')
                     ->label('Pengaju')
                     ->searchable()
-                    ->sortable(),
-                TextColumn::make('tanggal_asal')
-                    ->label('Tanggal semula')
-                    ->date(),
-                TextColumn::make('shiftAsal.nama_shift')
-                    ->label('Shift semula')
-                    ->badge()
-                    ->color('gray'),
+                    ->sortable()
+                    ->description(fn ($record) => $record->tanggal_asal?->format('d M Y')
+                        . ' · ' . ($record->shiftAsal?->nama_shift ?? 'libur')),
+
                 TextColumn::make('mode')
                     ->label('Jenis')
                     ->state(fn ($record) => $record->isPindahSendiri() ? 'Pindah' : 'Tukar')
                     ->badge()
                     ->color(fn ($record) => $record->isPindahSendiri() ? 'info' : 'gray'),
+
                 TextColumn::make('tujuan')
-                    ->label('Rekan / Tanggal baru')
+                    ->label('Tujuan')
                     ->state(fn ($record) => $record->isPindahSendiri()
                         ? $record->tanggal_baru?->format('d M Y')
-                        : ($record->karyawanTujuan?->nama . ' — ' . $record->tanggal_tujuan?->format('d M Y') . ' (' . $record->shiftTujuan?->nama_shift . ')')),
-                TextColumn::make('alasan')
-                    ->limit(30)
-                    ->tooltip(fn ($record) => $record->alasan)
-                    ->wrap(),
+                        : $record->karyawanTujuan?->nama)
+                    ->description(fn ($record) => $record->isPindahSendiri()
+                        ? null
+                        : $record->tanggal_tujuan?->format('d M Y')
+                            . ' · ' . ($record->shiftTujuan?->nama_shift ?? 'libur')),
+
                 TextColumn::make('status')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
@@ -68,6 +66,7 @@ class TukarJadwalsTable
                         'rejected' => 'danger',
                         default => 'gray',
                     }),
+
                 TextColumn::make('tenggat')
                     ->label('Tenggat')
                     ->badge()
@@ -97,12 +96,23 @@ class TukarJadwalsTable
                         ? 'Tanggalnya sudah tiba atau lewat. Approve akan ditolak — batalkan saja lewat menu.'
                         : null),
 
+                // Tiga kolom berikut disembunyikan default (3 Des 2026): tabel
+                // ini menuntut scroll horizontal di layar biasa, dan ketiganya
+                // bukan yang dibaca sehari-hari. Alasan sudah ada di tooltip
+                // dan halaman View.
+                TextColumn::make('alasan')
+                    ->limit(40)
+                    ->tooltip(fn ($record) => $record->alasan)
+                    ->toggleable(isToggledHiddenByDefault: true),
+
                 TextColumn::make('approver.name')
                     ->label('Disetujui oleh')
                     ->placeholder('-')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
+
                 TextColumn::make('created_at')
-                    ->dateTime()
+                    ->label('Diajukan')
+                    ->dateTime('d M Y H:i')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
