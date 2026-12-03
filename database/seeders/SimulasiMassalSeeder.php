@@ -284,6 +284,35 @@ class SimulasiMassalSeeder extends Seeder
             ."{$statTukar['menunggu_admin']} menunggu admin."
         );
 
+        // ── 3c. Satu karyawan dengan kuota cuti HABIS ──
+        //
+        // Cuti acak di atas porsinya kecil (10% karyawan, 1-3 hari), jadi
+        // tidak ada yang pernah mencapai 6 hari sesemester — keadaan "kuota
+        // habis" tidak bisa dilihat tanpa menaikkannya manual lewat tinker.
+        //
+        // Itu keadaan yang dibedakan dari "belum berhak" di layar pengajuan
+        // (fase 102: merah+mati vs oranye+hidup), dan membandingkan keduanya
+        // berdampingan satu-satunya cara memastikan bedanya terasa.
+        //
+        // Dihabiskan lewat kolom terpakai, BUKAN dengan membuat cuti approved
+        // sebanyak kuotanya: cuti approved ikut menulis Jadwal dan Absensi,
+        // dan enam hari libur mendadak di tengah window mengacaukan rekap.
+        $kuotaDihabiskan = \App\Models\KuotaCuti::where('jenis_cuti_id', $jenisCutiTahunan->id)
+            ->where('tahun', today()->year)
+            ->where('semester', $jenisCutiTahunan->semesterDari(today()))
+            ->whereColumn('terpakai', '<', 'kuota')
+            ->first();
+
+        if ($kuotaDihabiskan) {
+            $kuotaDihabiskan->update(['terpakai' => $kuotaDihabiskan->kuota]);
+
+            $this->command->info(
+                "Kuota cuti dihabiskan untuk {$kuotaDihabiskan->karyawan->nama} "
+                ."({$kuotaDihabiskan->kuota}/{$kuotaDihabiskan->kuota}) — "
+                .'untuk menguji keadaan "kuota habis" di layar pengajuan.'
+            );
+        }
+
         // ── 4. Simulasikan Absensi untuk Jadwal reguler/piket yang sudah lewat ──
         $shiftCache = Shift::all()->keyBy('id');
         $qrInstansi = QrInstansi::where('instansi_id', $instansi->id)->first();
