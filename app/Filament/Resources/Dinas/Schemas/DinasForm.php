@@ -45,10 +45,11 @@ class DinasForm
                                         $tanggalMulai = \Carbon\Carbon::parse($mulai);
                                         $tanggalSelesai = \Carbon\Carbon::parse($value);
 
-                                        if ($tanggalMulai->year !== $tanggalSelesai->year) {
-                                            $fail('Rentang dinas tidak boleh melintasi pergantian tahun. Buat pengajuan terpisah untuk masing-masing tahun.');
-                                            return;
-                                        }
+                                        // Penjaga lintas tahun DICABUT (31 Des 2026);
+                                        // uraiannya di DinasController::ajukan().
+                                        // Singkatnya: aturan ini disalin dari Cuti saat
+                                        // fase 23, padahal alasannya di sana soal kuota
+                                        // per tahun dan Dinas tidak punya kuota.
 
                                         $karyawanId = $get('karyawan_id');
                                         if (! $karyawanId) {

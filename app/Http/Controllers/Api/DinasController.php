@@ -28,12 +28,15 @@ class DinasController extends Controller
         $tanggalMulai   = Carbon::parse($request->tanggal_mulai);
         $tanggalSelesai = Carbon::parse($request->tanggal_selesai);
 
-        if ($tanggalMulai->year !== $tanggalSelesai->year) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Pengajuan dinas tidak boleh melintasi pergantian tahun. Ajukan terpisah untuk masing-masing tahun.',
-            ], 422);
-        }
+        // Penjaga lintas tahun DICABUT (31 Des 2026). Dinas disalin dari
+        // Cuti saat fase 23 ("diberi pola sama persis dengan CutiForm"),
+        // termasuk aturan ini — padahal alasannya di sana murni soal baris
+        // KuotaCuti yang di-key per tahun, dan Dinas tidak punya kuota sama
+        // sekali. Tidak ada yang rusak kalau rentangnya menyeberang:
+        // sinkronisasi Jadwal/Absensi memutar CarbonPeriod apa adanya.
+        //
+        // Yang dulu terblokir: penugasan yang berjalan melewati tahun baru,
+        // mis. 28 Des - 3 Jan.
 
         $bentrok = $karyawan->cutis()
             ->where('status', 'approved')

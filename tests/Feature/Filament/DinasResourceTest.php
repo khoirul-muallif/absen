@@ -56,7 +56,8 @@ it('menolak tanggal_selesai sebelum tanggal_mulai (rentang terbalik)', function 
     expect(Dinas::where('karyawan_id', $this->karyawan->id)->exists())->toBeFalse();
 });
 
-it('menolak rentang dinas yang melintasi pergantian tahun', function () {
+it('admin boleh membuat dinas yang melintasi pergantian tahun', function () {
+    // Dibalik 31 Des 2026; uraiannya di DinasControllerTest.
     livewire(CreateDinas::class)
         ->fillForm([
             'karyawan_id' => $this->karyawan->id,
@@ -66,9 +67,9 @@ it('menolak rentang dinas yang melintasi pergantian tahun', function () {
             'keperluan' => 'Tes lintas tahun',
         ])
         ->call('create')
-        ->assertHasFormErrors(['tanggal_selesai']);
+        ->assertHasNoFormErrors();
 
-    expect(Dinas::where('karyawan_id', $this->karyawan->id)->exists())->toBeFalse();
+    expect(Dinas::where('karyawan_id', $this->karyawan->id)->exists())->toBeTrue();
 });
 
 it('menolak dinas yang bentrok dengan cuti approved milik karyawan yang sama', function () {

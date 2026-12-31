@@ -112,7 +112,11 @@ test('menolak pengajuan dinas untuk tanggal_mulai yang sudah lewat', function ()
     expect(Dinas::where('karyawan_id', $this->karyawan->id)->exists())->toBeFalse();
 });
 
-test('menolak pengajuan dinas yang melintasi pergantian tahun', function () {
+test('MENERIMA pengajuan dinas yang melintasi pergantian tahun', function () {
+    // Dibalik 31 Des 2026. Penjaganya disalin dari Cuti saat fase 23,
+    // padahal alasannya di sana soal baris KuotaCuti yang di-key per tahun
+    // — dan Dinas tidak punya kuota sama sekali. Penugasan yang berjalan
+    // melewati tahun baru (28 Des - 3 Jan) wajar dan tidak merusak apa pun.
     $response = $this->postJson('/api/dinas', [
         'tanggal_mulai'   => '2026-12-30',
         'tanggal_selesai' => '2027-01-02',
@@ -120,9 +124,8 @@ test('menolak pengajuan dinas yang melintasi pergantian tahun', function () {
         'keperluan'       => 'Tes lintas tahun',
     ]);
 
-    $response->assertStatus(422)
-        ->assertJsonFragment(['message' => 'Pengajuan dinas tidak boleh melintasi pergantian tahun. Ajukan terpisah untuk masing-masing tahun.']);
-    expect(Dinas::where('karyawan_id', $this->karyawan->id)->exists())->toBeFalse();
+    $response->assertStatus(201);
+    expect(Dinas::where('karyawan_id', $this->karyawan->id)->exists())->toBeTrue();
 });
 
 test('menolak pengajuan dinas yang bentrok dengan dinas approved lain', function () {
