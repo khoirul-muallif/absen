@@ -308,7 +308,10 @@ test('menolak pengajuan cuti untuk tanggal_mulai yang sudah lewat', function () 
     expect(Cuti::where('karyawan_id', $this->karyawan->id)->exists())->toBeFalse();
 });
 
-test('menolak pengajuan cuti yang melintasi pergantian tahun', function () {
+test('menolak pengajuan cuti BERKUOTA yang melintasi pergantian tahun', function () {
+    // Alasannya baris KuotaCuti di-key per tahun dan sisa akhir tahun
+    // hangus — jadi penjaga ini hanya berlaku untuk jenis ber-potong_kuota
+    // (dibatasi 31 Des 2026).
     $response = $this->postJson('/api/cuti', [
         'jenis_cuti_id'   => $this->jenisCuti->id,
         'tanggal_mulai'   => '2026-12-30',
@@ -317,8 +320,34 @@ test('menolak pengajuan cuti yang melintasi pergantian tahun', function () {
     ]);
 
     $response->assertStatus(422)
-        ->assertJsonFragment(['message' => 'Pengajuan cuti tidak boleh melintasi pergantian tahun. Ajukan terpisah untuk masing-masing tahun (mis. sisa hari di Desember, lalu pengajuan baru di Januari).']);
+        ->assertJsonFragment(['message' => 'Pengajuan "Cuti Tahunan" tidak boleh melintasi pergantian tahun karena kuotanya dihitung per tahun. Ajukan terpisah untuk masing-masing tahun (mis. sisa hari di Desember, lalu pengajuan baru di Januari).']);
     expect(Cuti::where('karyawan_id', $this->karyawan->id)->exists())->toBeFalse();
+});
+
+test('MENERIMA cuti melahirkan yang melintasi pergantian tahun', function () {
+    // Keputusan RS 31 Des 2026. Cuti Melahirkan 90 hari yang mulai sejak
+    // awal Oktober pasti melintasi tahun — seperempat dari kemungkinan
+    // tanggal mulai — dan dulu ditolak tanpa jalan keluar, karena form
+    // admin punya penjaga yang sama persis.
+    $melahirkan = JenisCuti::factory()->tanpaPotongKuota()->create([
+        'nama' => 'Cuti Melahirkan',
+        'default_kuota' => 90,
+        'perlu_lampiran' => false,
+        'is_active' => true,
+    ]);
+
+    $response = $this->postJson('/api/cuti', [
+        'jenis_cuti_id'   => $melahirkan->id,
+        'tanggal_mulai'   => '2026-11-01',
+        'tanggal_selesai' => '2027-01-29',
+        'alasan'          => 'Melahirkan',
+    ]);
+
+    $response->assertStatus(201);
+
+    expect(Cuti::where('karyawan_id', $this->karyawan->id)
+        ->where('jenis_cuti_id', $melahirkan->id)
+        ->exists())->toBeTrue();
 });
 
 test('menolak pengajuan cuti yang bentrok dengan cuti approved lain', function () {

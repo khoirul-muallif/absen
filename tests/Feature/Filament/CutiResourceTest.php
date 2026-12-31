@@ -59,7 +59,7 @@ it('menolak tanggal_selesai sebelum tanggal_mulai (rentang terbalik)', function 
     expect(Cuti::where('karyawan_id', $this->karyawan->id)->exists())->toBeFalse();
 });
 
-it('menolak rentang cuti yang melintasi pergantian tahun', function () {
+it('menolak rentang cuti BERKUOTA yang melintasi pergantian tahun', function () {
     livewire(CreateCuti::class)
         ->fillForm([
             'karyawan_id' => $this->karyawan->id,
@@ -73,6 +73,33 @@ it('menolak rentang cuti yang melintasi pergantian tahun', function () {
         ->assertHasFormErrors(['tanggal_selesai']);
 
     expect(Cuti::where('karyawan_id', $this->karyawan->id)->exists())->toBeFalse();
+});
+
+it('admin boleh membuat cuti melahirkan yang melintasi pergantian tahun', function () {
+    // Form ini yang dijanjikan CHANGELOG fase 23 sebagai jalan keluar
+    // ("admin yang handle kasus mepet akhir tahun"), tapi penjaganya dulu
+    // memeriksa tahun SEBELUM jenis cutinya dibaca — jadi admin ikut
+    // terblokir dan jalan keluarnya tidak pernah ada.
+    $melahirkan = JenisCuti::factory()->tanpaPotongKuota()->create([
+        'nama' => 'Cuti Melahirkan',
+        'default_kuota' => 90,
+    ]);
+
+    livewire(CreateCuti::class)
+        ->fillForm([
+            'karyawan_id' => $this->karyawan->id,
+            'jenis_cuti_id' => $melahirkan->id,
+            'tanggal_mulai' => '2026-11-01',
+            'tanggal_selesai' => '2027-01-29',
+            'alasan' => 'Melahirkan',
+            'jumlah_hari' => 90,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(Cuti::where('karyawan_id', $this->karyawan->id)
+        ->where('jenis_cuti_id', $melahirkan->id)
+        ->exists())->toBeTrue();
 });
 
 it('menolak cuti yang bentrok dengan dinas approved milik karyawan yang sama', function () {

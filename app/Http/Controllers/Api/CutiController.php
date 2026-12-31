@@ -92,10 +92,29 @@ class CutiController extends Controller
         $tanggalMulai   = Carbon::parse($request->tanggal_mulai);
         $tanggalSelesai = Carbon::parse($request->tanggal_selesai);
 
-        if ($tanggalMulai->year !== $tanggalSelesai->year) {
+        // Penjaga tahun DIBATASI ke jenis ber-potong_kuota (31 Des 2026),
+        // sejajar dengan penjaga semester di bawah yang dibatasi ke jenis
+        // semesteran.
+        //
+        // Alasan penjaga ini sejak fase 23 murni soal kuota: baris KuotaCuti
+        // di-key per tahun, dan sisa akhir tahun hangus. Jenis tanpa
+        // potong_kuota tidak pernah menyentuh baris kuota sama sekali —
+        // Cuti::afterApprove() membungkus seluruh logika kuotanya dalam
+        // `if ($this->jenisCuti->potong_kuota)`.
+        //
+        // Yang kena aturan lama: Cuti Melahirkan, default_kuota 90 hari.
+        // Yang mulai sejak awal Oktober pasti melintasi tahun — seperempat
+        // dari kemungkinan tanggal mulai — dan ditolak tanpa jalan keluar,
+        // karena form admin punya penjaga yang sama persis (CHANGELOG fase 23
+        // menulis "admin yang handle kasus mepet akhir tahun", padahal admin
+        // ikut diblokir sebelum jenis cutinya dilihat).
+        //
+        // Keputusan RS 31 Des 2026: cuti melahirkan boleh diajukan sekali
+        // walau melintasi pergantian tahun.
+        if ($jenisCuti->potong_kuota && $tanggalMulai->year !== $tanggalSelesai->year) {
             return response()->json([
                 'success' => false,
-                'message' => 'Pengajuan cuti tidak boleh melintasi pergantian tahun. Ajukan terpisah untuk masing-masing tahun (mis. sisa hari di Desember, lalu pengajuan baru di Januari).',
+                'message' => "Pengajuan \"{$jenisCuti->nama}\" tidak boleh melintasi pergantian tahun karena kuotanya dihitung per tahun. Ajukan terpisah untuk masing-masing tahun (mis. sisa hari di Desember, lalu pengajuan baru di Januari).",
             ], 422);
         }
 

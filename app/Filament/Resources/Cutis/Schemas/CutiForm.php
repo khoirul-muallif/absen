@@ -113,13 +113,28 @@ class CutiForm
                                         $tanggalMulai = \Carbon\Carbon::parse($mulai);
                                         $tanggalSelesai = \Carbon\Carbon::parse($value);
 
-                                        if ($tanggalMulai->year !== $tanggalSelesai->year) {
-                                            $fail('Rentang cuti tidak boleh melintasi pergantian tahun. Buat pengajuan terpisah untuk masing-masing tahun.');
+                                        $karyawanId = $get('karyawan_id');
+                                        $jenisCutiId = $get('jenis_cuti_id');
+                                        $jenisCuti = $jenisCutiId ? JenisCuti::find($jenisCutiId) : null;
+
+                                        // Penjaga tahun DIBATASI ke jenis ber-potong_kuota
+                                        // (31 Des 2026); uraian lengkapnya di
+                                        // CutiController::ajukan(). Singkatnya: alasannya
+                                        // murni soal baris KuotaCuti yang di-key per tahun,
+                                        // dan jenis tanpa potong_kuota tidak pernah
+                                        // menyentuhnya.
+                                        //
+                                        // Form inilah "jalan keluar" yang dijanjikan
+                                        // CHANGELOG fase 23 ("admin yang handle kasus mepet
+                                        // akhir tahun") tapi tidak pernah ada: penjaganya
+                                        // dulu memeriksa tahun SEBELUM jenis cutinya dibaca,
+                                        // jadi admin ikut terblokir.
+                                        if ($jenisCuti?->potong_kuota
+                                            && $tanggalMulai->year !== $tanggalSelesai->year) {
+                                            $fail('Rentang cuti tidak boleh melintasi pergantian tahun untuk jenis cuti ini, karena kuotanya dihitung per tahun. Buat pengajuan terpisah untuk masing-masing tahun.');
                                             return;
                                         }
 
-                                        $karyawanId = $get('karyawan_id');
-                                        $jenisCutiId = $get('jenis_cuti_id');
                                         if (! $karyawanId) {
                                             return;
                                         }
@@ -135,16 +150,14 @@ class CutiForm
                                             return;
                                         }
 
-                                        if ($jenisCutiId) {
-                                            $jenisCuti = JenisCuti::find($jenisCutiId);
-
-                                            if ($jenisCuti?->periode_kuota === JenisCuti::PERIODE_SEMESTERAN
+                                        if ($jenisCuti) {
+                                            if ($jenisCuti->periode_kuota === JenisCuti::PERIODE_SEMESTERAN
                                                 && $jenisCuti->semesterDari($tanggalMulai) !== $jenisCuti->semesterDari($tanggalSelesai)) {
                                                 $fail('Rentang cuti tidak boleh melintasi pergantian semester untuk jenis cuti ini. Buat pengajuan terpisah untuk masing-masing semester.');
                                                 return;
                                             }
 
-                                            if ($jenisCuti?->potong_kuota) {
+                                            if ($jenisCuti->potong_kuota) {
                                                 $jumlahHari = $tanggalMulai->diffInDays($tanggalSelesai) + 1;
                                                 $semester = $jenisCuti->semesterDari($tanggalMulai);
 
