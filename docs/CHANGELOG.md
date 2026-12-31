@@ -5,6 +5,108 @@
 > Catatan teknis: seluruh history commit (fase 1 s/d fase 10) pernah dirapikan lewat `git rebase -i --root` pada 16 Juli 2026 dan di-push paksa (`git push --force-with-lease`). Kalau clone repo ini di device lain dan histori terasa aneh, sync ulang dengan `git fetch` + `git reset --hard origin/main`.
 
 ---
+## fase 108: aturan yang alasannya tidak ikut tersalin
+
+Commit `b8abb71`, `7633043`.
+
+Pekerjaan pertama setelah hampir empat minggu jeda, dan dipicu tanggalnya
+sendiri: 31 Desember, sehari sebelum pergantian tahun **sekaligus**
+pergantian semester. Dua batas paling sensitif di aplikasi ini bergeser
+bersamaan, dan belum pernah dilalui sejak kuota semesteran dibuat
+(fase 100).
+
+### Yang ternyata sudah aman
+
+Kekhawatiran awalnya: cuti yang melintasi batas tahun akan memotong kuota
+semester yang salah. Ternyata tidak mungkin terjadi — fase 23 sudah
+menolak rentang yang menyeberang tahun, dan fase 100 menambahkan penolakan
+untuk yang menyeberang semester.
+
+Suite juga tetap hijau. 31 Desember justru hari terburuk untuk fixture
+bertanggal relatif — apa pun `today()->addDays(n)` jatuh di tahun
+berikutnya — dan 867 test lolos. Yang bertanggal tetap `2026-12-30 →
+2027-01-02` semuanya aman: dua dibekukan `travelTo('2026-08-01')`, dua
+lagi di form admin yang memang boleh backdate.
+
+### Asimetri yang menyembunyikan bug
+
+Dua penjaga berdampingan di `CutiController::ajukan()`, dan hanya satu
+yang dibatasi:
+
+```php
+if ($tanggalMulai->year !== $tanggalSelesai->year) { ... }          // semua jenis
+
+if ($jenisCuti->periode_kuota === JenisCuti::PERIODE_SEMESTERAN      // dibatasi
+    && $jenisCuti->semesterDari(...) !== ...) { ... }
+```
+
+Alasan penjaga tahun, dari CHANGELOG fase 23, murni soal kuota: *"kuota
+sisa di akhir tahun yang tidak terpakai memang hangus, kuota tahun baru
+baru muncul di Januari"*. Itu hanya berlaku untuk jenis ber-`potong_kuota`
+— dan `Cuti::afterApprove()` membungkus **seluruh** logika kuotanya dalam
+`if ($this->jenisCuti->potong_kuota)`, jadi Sakit, Melahirkan dan Menikah
+tidak pernah menyentuh baris kuota sama sekali.
+
+Yang kena: **Cuti Melahirkan, `default_kuota` 90 hari.** Yang mulai sejak
+awal Oktober pasti melintasi tahun — seperempat dari kemungkinan tanggal
+mulai — dan ditolak. Di RS dengan 150 karyawan yang sebagian besar
+perawat, itu bukan kasus langka.
+
+### Dan jalan keluarnya tidak pernah ada
+
+CHANGELOG fase 23 menulis *"admin yang handle kasus mepet akhir tahun"*.
+Tapi `CutiForm` punya penjaga yang sama persis, dan memeriksa tahun
+**sebelum** `$jenisCutiId` dibaca sama sekali:
+
+```php
+if ($tanggalMulai->year !== $tanggalSelesai->year) {
+    $fail('...');
+    return;                      // ← keluar sebelum jenis cutinya dilihat
+}
+```
+
+Pola yang sama dengan seluruh pekerjaan 1–3 Des: pesan yang menunjuk jalan
+keluar yang tidak ada. Kali ini yang menunjuk bukan pesan ke pengguna,
+melainkan catatan ke diri sendiri — dan bertahan 85 fase tanpa ada yang
+memeriksanya.
+
+**Keputusan RS 31 Des 2026**: cuti melahirkan boleh diajukan sekali walau
+melintasi pergantian tahun.
+
+Perbaikannya membuat kedua penjaga simetris. Di form admin, pencarian
+`JenisCuti` dinaikkan ke atas supaya penjaganya tahu jenis apa yang sedang
+dibuat sebelum memutuskan.
+
+Pesannya juga menyebut sebabnya sekarang — *"karena kuotanya dihitung per
+tahun"* — yang jadi perlu begitu aturannya tidak lagi berlaku untuk semua
+jenis. Tanpa itu admin akan bingung kenapa Melahirkan boleh dan Tahunan
+tidak.
+
+### Dinas: disalin bersama alasannya yang tidak ikut
+
+Fase 23 menulis Dinas *"diberi pola sama persis dengan CutiForm.php"*.
+Aturan lintas tahun ikut tersalin — padahal **Dinas tidak punya kuota sama
+sekali**, jadi aturan itu tidak punya alasan di sana sejak menit pertama.
+
+Yang terblokir tanpa alasan: penugasan yang berjalan melewati tahun baru,
+mis. 28 Des – 3 Jan. Penjaganya dicabut; sinkronisasi Jadwal/Absensi
+memutar `CarbonPeriod` apa adanya dan tidak peduli batas tahun.
+
+Dua test yang menguncinya dibalik artinya.
+
+### Catatan
+
+**Aturan yang disalin antar modul membawa bentuknya, bukan alasannya.**
+Dinas mendapat penjaga kuota tanpa punya kuota, dan tidak ada yang
+menyadarinya selama 85 fase karena bentuknya benar.
+
+Dikerjakan lewat repo yang di-clone langsung, bukan tempel-menempel file
+— jalur yang pertama kali dipakai di sesi ini. Test tetap dijalankan di
+lokal karena `phpunit.xml` menunjuk MySQL Laragon di port 3308.
+
+869 test, 2464 assertions.
+
+---
 ## fase 107: sisi karyawan untuk Cuti
 
 Commit `87d40a0`. Sisi FE: `2a68dbc`.
