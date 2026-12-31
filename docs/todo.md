@@ -4,11 +4,19 @@
 > file ini tetep pendek dan gampang di-scan. Detail alasan/histori tetap di
 > CHANGELOG.md, bukan di sini.
 
-**Terakhir dibersihkan:** 3 Desember 2026 (setelah fase 101)
+**Terakhir dibersihkan:** 31 Desember 2026 (setelah fase 108)
+
+> **BACA DULU: `gap-morhuman.md`.** Sejak 31 Des 2026 proyek ini bukan
+> lagi aplikasi absensi yang tumbuh sendiri, melainkan **penggantian
+> MORHUMAN** yang dipakai RS sekarang dan akan dihentikan langganannya.
+> Daftar di bawah ini masih berlaku, tapi ukurannya mengecil dibanding
+> kesenjangan yang dicatat di dokumen itu — termasuk beberapa yang
+> menyentuh fondasi, seperti satu pegawai dua jadwal dalam sehari.
 
 ## Posisi sekarang
 
-Backend solid, FE praktis beres. Tidak ada yang memblokir deploy.
+Backend solid, FE praktis beres. Tidak ada yang memblokir deploy *sebagai
+aplikasi absensi*; sebagai pengganti MORHUMAN, lihat `gap-morhuman.md`.
 
 **Prasyarat deploy pertama ada EMPAT langkah.**
 `AbsensiController::masuk()` langkah 5 membaca `KaryawanShift` lalu
